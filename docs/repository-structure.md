@@ -1,0 +1,63 @@
+# リポジトリ構造定義書
+
+## 現状の構成(2026-12-20時点)
+
+```
+kindle2jpeg/
+├── CLAUDE.md                  # プロジェクトメモリ(本ルール)
+├── README.md                  # kindle2jpeg.scptの使い方・ライセンス
+├── Makefile                   # 各コマンドの実行用(screenshot, pdf, notebooklm, notebook-ingest等)
+├── kindle2jpeg.scpt           # Kindleスクショ自動取得(AppleScript)
+├── Dockerfile                 # notebooklm-py実行用コンテナ
+├── .gitignore
+├── docs/                      # 永続的ドキュメント
+│   ├── product-requirements.md
+│   ├── architecture.md
+│   ├── repository-structure.md
+│   ├── development-guidelines.md
+│   └── glossary.md
+├── .steering/                 # 作業単位のドキュメント
+│   ├── 20261220-notebooklm-feasibility-check/
+│   │   ├── requirements.md
+│   │   ├── design.md
+│   │   ├── tasklist.md
+│   │   └── decisions.md
+│   └── 20261220-pipeline-design/
+│       ├── requirements.md
+│       ├── design.md          # パイプライン全体フローの詳細設計(README.mdから参照)
+│       └── tasklist.md
+├── pipeline/                   # パイプライン実行スクリプト
+│   ├── distribute_chapters.py  # フェーズ1-1: 画像を章フォルダに振り分け・整合性検証(実装済み)
+│   ├── build_chapter_pdfs.py   # フェーズ1-2: 承認済み画像からPDF化・検証・削除(実装済み)
+│   ├── notebooklm_runner.py    # フェーズ2: notebooklm-pyを呼び出すラッパー(未実装、`make notebook-ingest`から起動予定)
+│   └── prompts/                 # デフォルトの要約・Audio Overview用プロンプト(未作成)
+│       ├── summary_prompt.txt
+│       └── audio_overview_prompt.txt
+└── src/
+    └── kindle-screenshots/      # Kindleスクショ・章PDF・音声(Git管理対象外、.gitignoreで除外)
+        ├── 00_screenshot/<本名>/     # ステージ1: 撮影済み・章振り分け中
+        │   ├── <本名>_Page<N>.jpg    # kindle2jpeg.scpt の出力(原本)
+        │   ├── chapters.json         # 章ごとのスクショ番号範囲の定義(人間が目次を確認して作成)
+        │   ├── 00_pending/<章名>/    # distribute_chapters.pyが振り分けた画像。人間が確認するまでここ
+        │   └── 01_approved/<章名>/   # 人間が確認後、手動でここに移動(全章PDF化成功後、原本と合わせて削除される)
+        ├── 01_pdf/<本名>/            # ステージ2: 章PDF化完了・NotebookLM投入待ち(バルク処理対象)
+        │   ├── chapters.json         # build_chapter_pdfs.pyが移動した記録
+        │   ├── <本名>_<章名>.pdf     # build_chapter_pdfs.pyが生成した最終的な章PDF
+        │   ├── summary_prompt.txt    # (任意)本別の要約プロンプト上書き
+        │   └── audio_prompt.txt      # (任意)本別のAudio Overviewプロンプト上書き
+        └── 02_done/<本名>/           # ステージ3: NotebookLM投入完了
+            ├── <本名>_<章名>.pdf
+            └── audio/
+                └── <本名>_<章名>_audio.m4a   # Audio Overview。Obsidianとは紐付けない
+```
+
+本の作業状態は、本のフォルダごと`00_screenshot` → `01_pdf` → `02_done`と移動することで表現する(各ステージ内は本ごとのサブフォルダを保持し、複数の本のファイルがフラットに混在することはない)。
+
+パイプライン全体のフロー図・各フェーズの詳細は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)を参照。
+
+## ファイル配置ルール
+
+- 永続的ドキュメントは`docs/`直下にフラットに配置する(サブフォルダは作らない)。
+- 作業単位のドキュメントは`.steering/[YYYYMMDD]-[作業タイトル]/`配下に配置する。
+- プロンプトファイル(要約・Audio Overview用)はコードから分離し、`pipeline/prompts/`(デフォルト)または`src/kindle-screenshots/01_pdf/<本名>/`配下(本別・章別の上書き)に置く。解決順序は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)参照。
+- Kindleのスクリーンショット本体・生成PDF・音声ファイルなどの実体データは`src/kindle-screenshots/`配下に置き、Git管理対象外とする(`.gitignore`で除外)。

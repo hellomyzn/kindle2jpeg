@@ -1,0 +1,80 @@
+# 技術仕様書
+
+## パイプライン全体構成
+
+本の自動化パイプラインは、**独立した2つのフェーズ**で構成される。両フェーズの間に人間によるレビュー・承認を挟み、誤った章分割のままNotebookLMに投入してしまう事故を防ぐ。
+
+```mermaid
+graph TD
+    A[Kindleアプリ] -->|make screenshot| B["00_screenshot/本名/ にスクショが溜まる"]
+    B -->|"make pdf (1回目: 画像を章フォルダに振り分け・整合性検証)"| C["00_screenshot/本名/00_pending/章名/"]
+    C -->|人間が画像を確認| D{OK?}
+    D -->|Yes: 人間が手動で移動| E["00_screenshot/本名/01_approved/章名/"]
+    D -->|No| C
+    E -->|"make pdf (2回目: PDF化・ページ数検証)"| F["検証成功後: 元画像・00_pending/・01_approved/ を削除し 01_pdf/本名/ にPDFを生成"]
+    F -->|"make notebook-ingest (01_pdf/配下をバルク処理。ch00/ch99は対象外)"| G[NotebookLM ノートブック作成・ソース追加]
+    G -->|notebooklm ask --prompt-file| H[章ごとの要約]
+    G -->|notebooklm generate audio| I[Audio Overview]
+    H --> J["footprints の 020.reference/books/ へドロップ → organize-bookスキルで整理"]
+    I --> K["02_done/本名/audio/ に保存(Obsidianとは紐付けない)"]
+    J --> L["footprints の inbox/tasks/ へ「本を読む」タスク作成 → organize-taskスキルで整理"]
+    K --> M[処理済みの本を 02_done/ へ移動]
+    L --> M
+```
+
+詳細なフォルダ構成・各フェーズの仕様は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)、実現可能性の検証記録は[.steering/20261220-notebooklm-feasibility-check](../.steering/20261220-notebooklm-feasibility-check/requirements.md)を参照。
+
+## ステージ別の技術選定
+
+| ステージ | 技術 | 状態 |
+|---|---|---|
+| Kindleスクショ取得 | AppleScript(`screencapture`, System Events) | 実装済み(`kindle2jpeg.scpt`、`make screenshot`。保存先は`00_screenshot/<本名>/`) |
+| 章ごとの画像振り分け・PDF化 | Python(`pipeline/distribute_chapters.py`, `pipeline/build_chapter_pdfs.py`) + コンテナ内処理(`img2pdf`/`pypdf`) | 実装済み(`make pdf`に統合)。図解入門TCPIP(445枚・7章)で欠落・重複なし、画像枚数とPDFページ数の完全一致を確認済み。ページ数検証に成功した場合のみ元画像を削除する安全設計。章のページ範囲特定(`chapters.json`作成)には目次ページの手動確認が必要(詳細: [decisions.md 決定3](../.steering/20261220-notebooklm-feasibility-check/decisions.md)) |
+| ノートブック作成・ソース追加 | [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py)(非公式) | 検証済み(実データの18MB PDFで動作確認)。フェーズ2本体(`pipeline/notebooklm_runner.py`、`make notebook-ingest`)は未実装。`01_pdf/`をバルク処理し`02_done/`へ移動する想定。`ch00`/`ch99`は対象外 |
+| 要約生成(カスタムプロンプト) | `notebooklm-py` の `ask --prompt-file` | 検証済み。引用付きで内容を正確に反映した要約を取得できた |
+| Audio Overview生成(カスタム指示) | `notebooklm-py` の `generate audio` + `instructions` | 検証済み。日本語・短尺・カスタム指示で生成成功(`--wait`で完了検知) |
+| 要約の整理・保存 | footprintsの`.agents/skills/organize-book`スキル(既存) | footprints側に既存の仕組みあり。連携スクリプトは未実装 |
+| 「本を読む」タスク作成 | footprintsの`.agents/skills/organize-task`スキル(既存) + `inbox-book.md`テンプレート | footprints側に既存の仕組みあり。連携スクリプトは未実装 |
+| Audio Overviewの保存 | `notebooklm-py` の `download` | 検証済み。`02_done/<本名>/audio/`に保存し、Obsidianとは紐付けない |
+
+## 実行環境: コンテナ + ホスト初回ログインのハイブリッド構成
+
+パイプラインの実行自体(`Dockerfile`, `Makefile`の`notebooklm`ターゲット)はコンテナ内で行う。ただし、Googleへの**初回ログインのみ**はホスト(Mac)で行う。
+
+- コンテナ(Linux)にはGUI/ディスプレイがなく、Google OAuthログイン画面を描画できない(headlessでの自動ログインはGoogle側にブロックされる)。
+- Xvfb+x11vnc+noVNCでコンテナ内に仮想ディスプレイを作りブラウザ操作をリモート表示する方式も技術的には可能だが、ログイン自体は月1回あるかないかの一度きりの作業であり、常時稼働部品を増やすコストに見合わないため採用しなかった(詳細は[decisions.md](../.steering/20261220-notebooklm-feasibility-check/decisions.md)参照)。
+- そのため「ホストで一度だけ認証情報を発行し、以降はコンテナにマウントして使い回す」構成とした。
+
+### 認証方式
+
+`notebooklm-py` は以下3方式に対応:
+
+1. インタラクティブなPlaywrightログイン(デフォルト、初回Chromiumダウンロードあり)
+2. 既存ブラウザからのCookieインポート(`login --browser-cookies chrome`)
+3. **マスタートークン認証(`login --master-token`、採用)** — ブラウザでの認証は初回のみ。以降はブラウザなしでCookieを自己発行できるため、ヘッドレスサーバー/コンテナ向けと公式にも案内されている。
+
+### 実際の運用手順(確立済み)
+
+1. ホスト(Mac)で一度だけ: `NOTEBOOKLM_HOME=~/.notebooklm-kindle2jpeg notebooklm login --master-token --account <email>` を実行し、開いたブラウザでGoogleログインを完了する。
+2. 生成された認証情報(`~/.notebooklm-kindle2jpeg/profiles/default/`)を、コンテナ実行時に`-v ~/.notebooklm-kindle2jpeg:/root/.notebooklm`でマウントする。
+3. コンテナ内の`notebooklm`コマンドは、ブラウザなしでこの認証情報を使って動作する(`notebooklm auth check` / `notebooklm list`で動作確認済み)。
+
+いずれもGoogleの内部(undocumented)APIを利用しているため、master tokenが失効・無効化された場合は手順1を再実行する必要がある。完全無人の自動化ではなく「半自動(認証切れ時のみホストでの手動再ログイン)」を前提とする。
+
+## 技術的制約・既知のリスク
+
+- **非公式ライブラリ依存**: `notebooklm-py`はGoogleの非公開APIを利用しており、予告なく仕様変更・停止される可能性がある。
+- **非同期処理**: Audio Overview生成には数分かかる。`--wait`オプションでポーリング待機する。
+- **1ノートブックあたりAudio Overviewの扱い**: NotebookLM Enterprise APIのドキュメントでは「ノートブックにつきAudio Overviewは1つまで」という制約が明記されている。`notebooklm-py`(非公式)でも同様の制約があるか未検証(要確認)。章ごとにノートブックを分ければ実質問題にならない想定。
+- **利用規約リスク**: 非公式ライブラリの利用はGoogleの利用規約上グレーゾーン。個人の軽量な利用に留める。
+
+## 公式APIとの比較(採用しない理由)
+
+| 項目 | NotebookLM Enterprise API | Gemini Notebook API (Public Preview) | notebooklm-py(採用) |
+|---|---|---|---|
+| 対象アカウント | Google Workspace Enterprise契約のみ | 個人Googleアカウント(Google AI Plus/Pro/Ultra含む) | 個人Googleアカウント |
+| 料金 | $9/ライセンス/月 × 最低15ライセンス | プレビュー期間中無料 | 無料(MIT License) |
+| 要約生成 | 対応 | 非対応(2026年12月時点) | 対応 |
+| Audio Overview生成 | 対応 | 非対応(2026年12月時点) | 対応 |
+
+個人利用かつ無料という要件を満たしつつ、要約・Audio Overview生成まで一気通貫で対応できるのは現時点で`notebooklm-py`のみ。公式のGemini Notebook APIが将来これらの機能に対応した場合は、移行を検討する([docs/product-requirements.md](./product-requirements.md)の制約を参照)。

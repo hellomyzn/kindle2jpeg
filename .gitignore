@@ -1,0 +1,17 @@
+# notebooklm-py credentials / state (must never be committed)
+.notebooklm/
+*.notebooklm-home/
+storage_state.json
+master_token.json
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Kindleスクリーンショット・章PDF・生成物(個人データ、Git管理対象外)
+src/kindle-screenshots/
+
+# macOS
+.DS_Store

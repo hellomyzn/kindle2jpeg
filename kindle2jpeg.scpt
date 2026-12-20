@@ -35,10 +35,10 @@ Example:
     end repeat
 
     -- 基本設定
-    set saveToLocation to "/Users/<USERNAME>/screen shots/KindleScreenshots/"
-    set screenshotRegion to {84, 88, 678, 952}
+    set saveToLocation to "/Users/myzn/projects/kindle2jpeg/src/kindle-screenshots/00_screenshot/"
+    set screenshotRegion to {10, 86, 885, 1074}
     set windowPosition to {10, 60}
-    set windowSize to {827, 980}
+    set windowSize to {885, 1100}
     set pageKeyCode to 125
 
     -- 保存フォルダを作成

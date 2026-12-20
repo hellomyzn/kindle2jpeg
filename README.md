@@ -6,6 +6,8 @@
 
 このAppleScriptは、macOS上で**Kindleアプリの指定範囲を自動でスクリーンショット**するためのツールです。本の名前（フォルダ名）とページ数を指定するだけで、ページ送りから保存まで自動で行います。
 
+このスクショを章ごとのPDFに整理し、NotebookLMで要約・Audio Overviewを生成するまでの**パイプライン全体のフロー**は [docs/architecture.md](docs/architecture.md) にまとめています。設計の詳細・決定の経緯は [.steering/20261220-pipeline-design/design.md](.steering/20261220-pipeline-design/design.md) を参照してください。
+
 ---
 
 ## 📦 概要
@@ -59,7 +61,7 @@ osascript kindle2jpeg.scpt [options]
 osascript kindle2jpeg.scpt -b "Atomic Habits" -p 20
 ```
 
-➡ `/Users/<USERNAME>/screen shots/KindleScreenshots/Atomic Habits/` に以下のように保存：
+➡ `<リポジトリ>/src/kindle-screenshots/00_screenshot/Atomic Habits/` に以下のように保存：
 
 ```
 Atomic Habits_Page1.jpg
@@ -83,7 +85,7 @@ osascript kindle2jpeg.scpt
 ### 例 (Makefile)
 Makefileからも実行可能です。
 ```bash
-make run b="Book Title" p=100
+make screenshot b="Book Title" p=100
 ```
 
 ---
@@ -92,7 +94,7 @@ make run b="Book Title" p=100
 
 | 変数名                | 説明                               | 既定値                                                   |
 | ------------------ | -------------------------------- | ----------------------------------------------------- |
-| `saveToLocation`   | 保存先フォルダの親ディレクトリ                  | `/Users/<USERNAME>/screen shots/KindleScreenshots/` |
+| `saveToLocation`   | 保存先フォルダの親ディレクトリ                  | `<リポジトリ>/src/kindle-screenshots/00_screenshot/` |
 | `screenshotRegion` | スクリーンショット範囲（x, y, width, height） | `{84, 88, 678, 952}`                                  |
 | `windowPosition`   | Kindleウィンドウ位置（x, y）              | `{10, 60}`                                            |
 | `windowSize`       | Kindleウィンドウサイズ（width, height）    | `{827, 980}`                                          |
