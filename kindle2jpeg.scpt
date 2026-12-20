@@ -36,9 +36,15 @@ Example:
 
     -- 基本設定
     set saveToLocation to "/Users/myzn/projects/kindle2jpeg/src/kindle-screenshots/00_screenshot/"
-    set screenshotRegion to {10, 86, 885, 1074}
-    set windowPosition to {10, 60}
-    set windowSize to {885, 1100}
+    -- region to take schreenshots (x, y, width, height)
+    set screenshotRegion to {10, 48, 825, 992}
+
+    -- left top position
+    set windowPosition to {10, 20}
+
+    -- width, height
+    set windowSize to {835, 1040}
+
     set pageKeyCode to 125
 
     -- 保存フォルダを作成
