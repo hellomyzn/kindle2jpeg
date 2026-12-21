@@ -91,6 +91,50 @@ claude -p "src/kindle-screenshots/00_screenshot/<本名>/ にある目次・章�
 - **distribute_chapters.py**: `00_screenshot/<本名>/<本名>_Page<N>.jpg` を読み、`chapters.json`の範囲で**コピーのみ**(削除・移動なし)で `00_pending/<章名>/` に振り分ける。既に`01_approved/<章名>/`に画像がある章は再振り分けをスキップする。振り分け後、対象画像との合計枚数一致・欠落・重複なしを自動検証する。
 - **build_chapter_pdfs.py**: `01_approved/<章名>/`ごとにPDFを作成し、画像枚数とPDFページ数が一致するか検証する。**全ての章の検証に成功し、かつ`00_pending/`に未承認の章が残っていない場合のみ**、元画像・`00_pending/`・`01_approved/`を削除し、`01_pdf/<本名>/`にPDFと`chapters.json`を生成・移動する。それ以外の場合は何も削除・移動しない。
 
+#### 予算超過時のフォールバック(`--max-budget-usd` / `pipeline/chapters_manual_fallback.py`)
+
+[blockers.md](./blockers.md)・[decisions.md](./decisions.md)に記録の通り、`make chapters`はClaude Codeに`--max-budget-usd $(budget)`(Makefile変数`budget?=1`)で支出上限を設けている。目次がマインドマップ形式などで複雑な本では、デフォルトの$1では章境界の特定が完了しないことがある(`budget=3`など個別に引き上げれば完走する場合もあるが、都度トークンを消費するため、恒常的に引き上げたくないケースもある)。
+
+`chapters.json`が作成されないまま予算超過でClaudeが停止した場合、`pipeline/chapters_manual_fallback.py`が以下を行い、**同じ本に対して自動検出(Claude呼び出し)を再度走らせないようにする**:
+
+- `00_pending/`・`01_approved/`を作成
+- `00_pending/`配下に`ch00`・`ch01`・`ch99`のひな形フォルダを作成
+- `chapters.json`に`{"status": "out_of_budget", "chapters": []}`を書き込む(予算超過で未完了だった旨の記録)
+- 人間向けに、章ごとのフォルダ仕分け手順(30枚超はchNN-0/chNN-1に分割)を案内するメッセージを出力する
+
+`make pdf`は`chapters.json`の`status`フィールドを見て、`"out_of_budget"`の場合は`distribute_chapters.py`(自動振り分け。章の範囲が分からないため実行できない)をスキップし、`build_chapter_pdfs.py`のみを実行する(人間が`01_approved/`に仕分け済みの画像があればPDF化、まだなら「承認済みの画像がまだありません」と表示して何もしない)。
+
+```mermaid
+flowchart TD
+    Start["make pdf book=本名"] --> HasJson{"chapters.json が存在する?"}
+    HasJson -->|"いいえ"| RunClaude["make chapters: Claude Codeで章境界を自動検出\n(--max-budget-usd budget, デフォルト$1)"]
+    HasJson -->|"はい"| CheckStatus
+
+    RunClaude --> ClaudeDone{"予算内に chapters.json を\n書き終えた?"}
+    ClaudeDone -->|"はい"| Split["split_long_chapters.py\n30ページ超の章を均等分割"]
+    ClaudeDone -->|"いいえ(予算超過)"| Fallback["chapters_manual_fallback.py\n00_pending・01_approved 作成\n00_pending配下にch00,ch01,ch99のひな形作成\nchapters.jsonにstatus=out_of_budgetを記録\n人間向けの仕分け手順を出力"]
+
+    Split --> CheckStatus{"chapters.json の status は\nout_of_budget か?"}
+    Fallback --> CheckStatus
+
+    CheckStatus -->|"いいえ(通常の自動検出結果)"| Distribute["distribute_chapters.py\n範囲に基づき自動で00_pending/へコピー"]
+    CheckStatus -->|"はい(予算超過フォールバック)"| SkipDistribute["distribute_chapters.pyはスキップ\n章範囲が不明なため自動振り分け不可"]
+
+    Distribute --> Review
+    SkipDistribute --> ManualSort["人間が00_screenshot/本名/の原本画像を見ながら\n00_pending/chNN/へ手動で仕分け\n30枚超ならchNN-0,chNN-1...に分割"]
+    ManualSort --> Review["人間が00_pending/の内容を確認し\n01_approved/chNN/へ手動で移動"]
+
+    Review --> Build["build_chapter_pdfs.py\n01_approved配下をPDF化・ページ数検証"]
+    Build --> AllOk{"全章OK かつ\n00_pendingに未承認が残っていない?"}
+    AllOk -->|"はい"| Cleanup["原本画像・00_pending・01_approved を削除し\n01_pdf/本名/にPDF+chapters.jsonを生成"]
+    AllOk -->|"いいえ"| KeepAsIs["何も削除せず終了\n再度make pdfで再開可能"]
+```
+
+**ポイント**:
+- `chapters.json`が(通常生成であれ、`out_of_budget`マーカーであれ)一度でも存在すれば、`make pdf`の再実行時に`make chapters`(Claude呼び出し)は二度と走らない。同じ本で無駄にトークンを消費し続けることを防ぐ設計。
+- `out_of_budget`の場合、章の仕分け自体は完全に人間の作業になる。`distribute_chapters.py`による自動コピーは行われないため、原本画像は`00_screenshot/本名/`直下に残したまま、人間が直接`00_pending/chNN/`へ振り分ける。
+- `budget`を個別に引き上げて(`make pdf book="..." budget=3`)再実行したい場合は、先に`chapters.json`を削除(または退避)してから実行する必要がある(存在する限り自動検出はスキップされるため)。
+
 ### 3. 人間によるレビュー・承認(2回のmake pdfの間に行う)
 
 `00_screenshot/<本名>/00_pending/<章名>/` の画像をFinderなどで確認し、問題なければ `01_approved/<章名>/` へ**人間が手動で**移動する。この移動はAIが代行しない(誤った章分割のまま次の工程に進むことを防ぐための、人間専用の確認ポイント)。

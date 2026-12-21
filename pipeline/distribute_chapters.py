@@ -79,6 +79,9 @@ def main() -> int:
 
     original_names = {f.name for f in originals}
     pending_root.mkdir(parents=True, exist_ok=True)
+    # 01_approved/ も先に作っておく。人間が00_pending/の内容を確認して移動する先が
+    # 最初から存在しないと分かりにくいため。
+    approved_root.mkdir(parents=True, exist_ok=True)
 
     distributed_names: list[str] = []
     summary = []

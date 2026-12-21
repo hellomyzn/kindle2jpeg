@@ -103,6 +103,10 @@ def main() -> int:
     if chapters_file.is_file():
         shutil.move(str(chapters_file), str(out_dir / "chapters.json"))
 
+    # 注意: book_dir(00_screenshot/<本名>/)自体は空になっても削除しない。
+    # 削除すると、誤って make pdf を再実行した際に「chapters.jsonが無い」と
+    # 判定されて存在しないフォルダに対しClaudeが目次解析を試みてしまうため。
+
     print()
     print(f"OK: 全{len(results)}章のPDF作成・検証に成功しました。")
     print(f"削除: 元画像{len(originals)}枚、00_pending/、01_approved/")
