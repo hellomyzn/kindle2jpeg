@@ -13,6 +13,7 @@ kindle2jpeg/
 ├── docs/                      # 永続的ドキュメント
 │   ├── product-requirements.md
 │   ├── architecture.md
+│   ├── workflow.md
 │   ├── repository-structure.md
 │   ├── development-guidelines.md
 │   └── glossary.md
@@ -25,10 +26,13 @@ kindle2jpeg/
 │   └── 20261220-pipeline-design/
 │       ├── requirements.md
 │       ├── design.md          # パイプライン全体フローの詳細設計(README.mdから参照)
-│       └── tasklist.md
+│       ├── tasklist.md
+│       ├── blockers.md        # 問題・障害の記録(章分け自動検出の廃止など)
+│       └── decisions.md       # 重要な決定事項の記録
 ├── pipeline/                   # パイプライン実行スクリプト
-│   ├── distribute_chapters.py  # フェーズ1-1: 画像を章フォルダに振り分け・整合性検証(実装済み)
+│   ├── chapters_template.py    # フェーズ1-1: 章分けの手動仕分け用テンプレート(ch00/ch01/ch99ひな形)を作成(実装済み)
 │   ├── build_chapter_pdfs.py   # フェーズ1-2: 承認済み画像からPDF化・検証・削除(実装済み)
+│   ├── status.py               # make status: 本の処理状況を表示(実装済み)
 │   ├── notebooklm_runner.py    # フェーズ2: notebooklm-pyを呼び出すラッパー(未実装、`make notebook-ingest`から起動予定)
 │   └── prompts/                 # デフォルトの要約・Audio Overview用プロンプト(未作成)
 │       ├── summary_prompt.txt
@@ -37,8 +41,8 @@ kindle2jpeg/
     └── kindle-screenshots/      # Kindleスクショ・章PDF・音声(Git管理対象外、.gitignoreで除外)
         ├── 00_screenshot/<本名>/     # ステージ1: 撮影済み・章振り分け中
         │   ├── <本名>_Page<N>.jpg    # kindle2jpeg.scpt の出力(原本)
-        │   ├── chapters.json         # 章ごとのスクショ番号範囲の定義(人間が目次を確認して作成)
-        │   ├── 00_pending/<章名>/    # distribute_chapters.pyが振り分けた画像。人間が確認するまでここ
+        │   ├── chapters.json         # chapters_template.pyが作成する記録ファイル(status="manual")
+        │   ├── 00_pending/<章名>/    # 人間が原本を見ながら手動で仕分けた画像を置く場所(ch00/ch01/ch99はひな形として自動作成)
         │   └── 01_approved/<章名>/   # 人間が確認後、手動でここに移動(全章PDF化成功後、原本と合わせて削除される)
         ├── 01_pdf/<本名>/            # ステージ2: 章PDF化完了・NotebookLM投入待ち(バルク処理対象)
         │   ├── chapters.json         # build_chapter_pdfs.pyが移動した記録

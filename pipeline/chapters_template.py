@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""予算超過でClaude Codeによるchapters.json自動生成が完了しなかった場合のフォールバック。
+"""章分けの初回テンプレートを作成する(人間が手動で章ごとに仕分けるための準備)。
 
 00_pending/・01_approved/ と、章分けのひな形(ch00/ch01/ch99)フォルダを作成し、
-chapters.json には status="out_of_budget" を記録する(次回の make pdf 実行時に
-Claudeによる自動検出を再実行させず、人間による手動振り分けに切り替えるため)。
+chapters.json に status="manual" を記録する(この本は既にテンプレート作成済みであり、
+次回の make pdf 実行時に再度テンプレートを作り直さないようにするため)。
+
+章の境界特定はかつてClaude Codeに自動検出させていたが、精度が低く品質に問題があったため、
+常に人間が目視で仕分ける方式に切り替えた(経緯: .steering/20261220-pipeline-design/decisions.md)。
 """
 import argparse
 import json
@@ -15,7 +18,7 @@ TEMPLATE_CHAPTER_NAMES = ("ch00", "ch01", "ch99")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="予算超過時の手動章分けフォールバックを準備する")
+    parser = argparse.ArgumentParser(description="手動章分け用のテンプレートを作成する")
     parser.add_argument("-b", "--book", required=True, help="本の名前(フォルダ名)")
     args = parser.parse_args()
 
@@ -30,16 +33,14 @@ def main() -> int:
         (pending_root / name).mkdir(parents=True, exist_ok=True)
 
     chapters_file.write_text(
-        json.dumps({"status": "out_of_budget", "chapters": []}, ensure_ascii=False, indent=2) + "\n",
+        json.dumps({"status": "manual", "chapters": []}, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
 
     pending_rel = pending_root.relative_to(REPO_ROOT)
     approved_rel = approved_root.relative_to(REPO_ROOT)
     print("=" * 60)
-    print("予算上限(--max-budget-usd)のため、章構成の自動検出が完了しませんでした。")
-    print(f'chapters.json に status="out_of_budget" を記録しました。')
-    print("次回の make pdf 実行時は自動検出を再実行せず、手動振り分けを前提に進みます。")
+    print("章分けテンプレートを作成しました。")
     print()
     print(f"[手動での章分けをお願いします] {pending_rel}/")
     print(f"  {args.book}_Page<N>.jpg を、章ごとに ch00(前付け)/ch01/ch02/.../ch99(索引・奥付)")

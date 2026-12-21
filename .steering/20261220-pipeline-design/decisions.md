@@ -18,3 +18,22 @@
   - `budget=1`: Bash/Agentは一度も使われず(Read/Globのみ)、予算が尽きる直前にClaudeが調査済みの章境界を丁寧に報告して自己終了。後続の`split_long_chapters.py`は`chapters.json`不在で明確にエラー終了し、無限ハングは発生しなかった。→ **安全装置の設計通りに動作することを確認**。
   - `budget=3`: 完走し`chapters.json`生成・章分割・画像振り分け(163枚、欠落/重複なし)まで成功。ただしch05/ch06/ch99の境界は予算都合で本文サンプリングからの推定(Claudeが自己申告)。デフォルトの`budget=1`はこの本には不足だが`budget=3`で足りることを確認した。
   - **結論**: デフォルト`budget?=1`は変更せず維持する(通常の本には十分なため)。目次が複雑な本では`budget=3`程度まで本ごとに引き上げる運用とする。
+
+## 決定2: 章境界の自動検出(Claude Code)を完全に廃止し、常に人間の手動仕分けにする
+
+- **決定日**: 2026-12-21
+- **背景**: [[blockers]]の障害3の通り、決定1の安全装置導入後もトークン消費・暴走は防げたが、ユーザーから「チャプター振り分けの品質が低い」という根本的な指摘があった。予算内で完走していても、Claudeが特定した章境界の精度が実用に耐えるレベルになかった。
+- **検討した選択肢**:
+  1. プロンプトをさらに改善し、自動検出の精度を上げる努力を続ける
+  2. 自動検出(Claude呼び出し)を完全に廃止し、常に人間が目視で手動仕分けする
+- **決定内容**: 選択肢2を採用。`make chapters`コマンドを削除し、`make pdf`実行時に`chapters.json`が無ければ`pipeline/chapters_template.py`が`00_pending/ch00,ch01,ch99`のひな形と`01_approved/`を作成するだけに留める。その後の章ごとの仕分けは全て人間が手動で行う。
+- **採用理由**:
+  - 精度の問題は、目次形式(印刷ページ番号とKindle Location番号の不一致、マインドマップ形式など)ごとのプロンプトチューニングを繰り返しても本質的に解決しない可能性が高く、確実性を最優先した。
+  - 人間は原本画像を数十ページ確認するだけで正確に判断できる作業であり、自動化の恩恵(時間短縮)よりも誤判定のリスク・手戻りコストの方が大きいと判断した。
+  - 副次的な効果として、Claude Codeをこのフェーズで一切呼び出さなくなるため、決定1で導入した`--disallowedTools`・`--max-budget-usd`などの安全装置が不要になり、`pipeline/distribute_chapters.py`(自動コピー)・`pipeline/split_long_chapters.py`(自動均等分割)も合わせて削除できた。トークン消費・暴走・精度の3つの問題を同時に解消する、最もシンプルな選択肢である。
+- **実施内容**:
+  - `Makefile`から`chapters`ターゲット、`budget`/`max_pages`変数を削除。`pdf`ターゲットは`chapters.json`が無ければ`chapters_template.py`を呼ぶだけに簡素化。
+  - `pipeline/chapters_manual_fallback.py`を`pipeline/chapters_template.py`にリネームし、「予算超過時のみのフォールバック」から「常用の初期化処理」に変更(`chapters.json`のstatusも`out_of_budget`から`manual`に変更)。
+  - `pipeline/distribute_chapters.py`・`pipeline/split_long_chapters.py`を削除(完全に不要になったため。git履歴から復元可能)。
+  - `docs/architecture.md`・`docs/workflow.md`・`docs/repository-structure.md`・`design.md`のMermaid図・説明文をすべて新しい手動フローに合わせて更新。
+- **フォローアップ**: 人間が30枚超の章を`chNN-0`/`chNN-1`に分割する作業も手動になったため、分割を補助する軽量なスクリプト(画像を指定枚数ずつフォルダ分けするだけのもの)があると負担軽減になるかもしれない。必要になったら追加を検討する。

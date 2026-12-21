@@ -7,8 +7,8 @@
 ```mermaid
 graph TD
     A[Kindleアプリ] -->|make screenshot| B["00_screenshot/本名/ にスクショが溜まる"]
-    B -->|"make pdf (1回目: 画像を章フォルダに振り分け・整合性検証)"| C["00_screenshot/本名/00_pending/章名/"]
-    C -->|人間が画像を確認| D{OK?}
+    B -->|"make pdf (1回目: chapters_template.pyがひな形を作成)"| C["00_screenshot/本名/00_pending/ に ch00・ch01・ch99 のひな形"]
+    C -->|人間が原本を見ながら手動で仕分け| D{OK?}
     D -->|Yes: 人間が手動で移動| E["00_screenshot/本名/01_approved/章名/"]
     D -->|No| C
     E -->|"make pdf (2回目: PDF化・ページ数検証)"| F["検証成功後: 元画像・00_pending/・01_approved/ を削除し 01_pdf/本名/ にPDFを生成"]
@@ -29,7 +29,7 @@ graph TD
 | ステージ | 技術 | 状態 |
 |---|---|---|
 | Kindleスクショ取得 | AppleScript(`screencapture`, System Events) | 実装済み(`kindle2jpeg.scpt`、`make screenshot`。保存先は`00_screenshot/<本名>/`) |
-| 章ごとの画像振り分け・PDF化 | Python(`pipeline/distribute_chapters.py`, `pipeline/build_chapter_pdfs.py`) + コンテナ内処理(`img2pdf`/`pypdf`) | 実装済み(`make pdf`に統合)。図解入門TCPIP(445枚・7章)で欠落・重複なし、画像枚数とPDFページ数の完全一致を確認済み。ページ数検証に成功した場合のみ元画像を削除する安全設計。章のページ範囲特定(`chapters.json`作成)には目次ページの手動確認が必要(詳細: [decisions.md 決定3](../.steering/20261220-notebooklm-feasibility-check/decisions.md)) |
+| 章ごとの画像振り分け・PDF化 | Python(`pipeline/chapters_template.py`, `pipeline/build_chapter_pdfs.py`) + コンテナ内処理(`img2pdf`/`pypdf`) | 実装済み(`make pdf`に統合)。図解入門TCPIP(445枚・7章)で欠落・重複なし、画像枚数とPDFページ数の完全一致を確認済み。ページ数検証に成功した場合のみ元画像を削除する安全設計。章ごとの画像振り分けはClaude Codeによる自動検出を試したが精度が低く廃止し、常に人間が手動で仕分ける方式に変更(詳細: [.steering/20261220-pipeline-design/decisions.md](../.steering/20261220-pipeline-design/decisions.md)) |
 | ノートブック作成・ソース追加 | [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py)(非公式) | 検証済み(実データの18MB PDFで動作確認)。フェーズ2本体(`pipeline/notebooklm_runner.py`、`make notebook-ingest`)は未実装。`01_pdf/`をバルク処理し`02_done/`へ移動する想定。`ch00`/`ch99`は対象外 |
 | 要約生成(カスタムプロンプト) | `notebooklm-py` の `ask --prompt-file` | 検証済み。引用付きで内容を正確に反映した要約を取得できた |
 | Audio Overview生成(カスタム指示) | `notebooklm-py` の `generate audio` + `instructions` | 検証済み。日本語・短尺・カスタム指示で生成成功(`--wait`で完了検知) |
