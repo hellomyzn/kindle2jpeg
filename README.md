@@ -6,7 +6,7 @@
 
 このAppleScriptは、macOS上で**Kindleアプリの指定範囲を自動でスクリーンショット**するためのツールです。本の名前（フォルダ名）とページ数を指定するだけで、ページ送りから保存まで自動で行います。
 
-このスクショを章ごとのPDFに整理し、NotebookLMで要約・Audio Overviewを生成するまでの**パイプライン全体のフロー**は [docs/architecture.md](docs/architecture.md) にまとめています。設計の詳細・決定の経緯は [.steering/20261220-pipeline-design/design.md](.steering/20261220-pipeline-design/design.md) を参照してください。
+このスクショを章ごとのPDFに整理し、NotebookLMで要約・Audio Overviewを生成するまでの一連の流れは、初めて触る人向けに [docs/workflow.md](docs/workflow.md) にまとめています。技術的な構成・選定は [docs/architecture.md](docs/architecture.md)、設計の詳細・決定の経緯は [.steering/20261220-pipeline-design/design.md](.steering/20261220-pipeline-design/design.md) を参照してください。
 
 ---
 

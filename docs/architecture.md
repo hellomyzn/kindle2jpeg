@@ -22,7 +22,7 @@ graph TD
     L --> M
 ```
 
-詳細なフォルダ構成・各フェーズの仕様は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)、実現可能性の検証記録は[.steering/20261220-notebooklm-feasibility-check](../.steering/20261220-notebooklm-feasibility-check/requirements.md)を参照。
+詳細なフォルダ構成・各フェーズの仕様は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)、実現可能性の検証記録は[.steering/20261220-notebooklm-feasibility-check](../.steering/20261220-notebooklm-feasibility-check/requirements.md)を参照。初めてこのプロジェクトを操作する人向けの「いつ・誰が・何をするか」が分かる運用ワークフロー図は[docs/workflow.md](./workflow.md)を参照。
 
 ## ステージ別の技術選定
 
