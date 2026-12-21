@@ -37,3 +37,15 @@
   - `pipeline/distribute_chapters.py`・`pipeline/split_long_chapters.py`を削除(完全に不要になったため。git履歴から復元可能)。
   - `docs/architecture.md`・`docs/workflow.md`・`docs/repository-structure.md`・`design.md`のMermaid図・説明文をすべて新しい手動フローに合わせて更新。
 - **フォローアップ**: 人間が30枚超の章を`chNN-0`/`chNN-1`に分割する作業も手動になったため、分割を補助する軽量なスクリプト(画像を指定枚数ずつフォルダ分けするだけのもの)があると負担軽減になるかもしれない。必要になったら追加を検討する。
+
+## 決定3: `chapters.json`の廃止と、`make template`/`make pdf`へのコマンド分割
+
+- **決定日**: 2026-12-21
+- **背景1(chapters.jsonの廃止)**: 決定2の実施後も`chapters.json`をセンチネルファイルとして残していたが、ユーザーから「手動で振り分けるなら別にchapters.json要らないのでは」と指摘された。中身が常に固定値(`{"status": "manual", "chapters": []}`)で実データを持たず、`00_pending/`の有無だけで同じ判定ができるため、指摘通り完全に廃止した。
+- **背景2(コマンド分割)**: `make pdf`が「1回目はテンプレート作成、2回目はPDF化」という2つの異なる役割を1つのコマンド名で兼ねており、ユーザーから「`make pdf`というコマンド名からはPDFを作る処理だけを連想したい」との指摘を受けた。
+- **決定内容**:
+  - `chapters_template.py`から`chapters.json`書き込みを削除。Makefileの判定も`chapters.json`の有無ではなく`00_pending/`の有無に変更。
+  - `make pdf`からテンプレート作成の自動呼び出しを削除し、新設した`make template book="<本名>"`に分離。`make pdf`は`00_pending/`が無ければエラーで`make template`の実行を案内するだけにする。
+  - ついでにテンプレートで作成する章フォルダを`ch00`/`ch01`/`ch99`の3つから`ch00`〜`ch10`・`ch99`(計13個)に拡張(ユーザー要望: 「ch10まで連番で出して欲しい」)。
+- **採用理由**: どちらもユーザーからの直接指摘であり、実質的な情報を持たないファイルを残す理由がない・コマンド名と実際の動作を一致させた方が直感的に使える、という判断はいずれも妥当なため、そのまま採用した。
+- **実施内容**: `pipeline/chapters_template.py`(chapters.json書き込み削除、ch00〜ch10・ch99生成に変更)、`Makefile`(`template`ターゲット新設、`pdf`ターゲット簡素化)、`pipeline/build_chapter_pdfs.py`(chapters.json関連コード削除)、`design.md`/`workflow.md`/`repository-structure.md`の該当箇所を更新。

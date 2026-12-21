@@ -32,16 +32,37 @@ build:
 # 章の振り分けはClaude Codeによる自動検出をやめ、常に人間が手動で行う
 # (自動検出は章の境界判定の精度が低く、品質に問題があったため廃止した。
 #  詳細な経緯は .steering/20261220-pipeline-design/blockers.md・decisions.md を参照)。
-# make pdf は1回で「(必要なら)章分けテンプレートの作成」→「承認済み(approved)をPDF化」を行う。
-# 同じコマンドを繰り返し実行する運用を想定:
+# コマンド名から連想しやすいよう、「テンプレート作成」と「PDF化」を別コマンドに分けている:
 #   1. make screenshot でスクショ撮影
-#   2. make pdf        -> chapters.jsonが無ければテンプレート作成
-#                         (00_screenshot/<book>/00_pending/ch00,ch01,ch99のひな形 と 01_approved/ を作成)
+#   2. make template book="<本名>" -> 00_screenshot/<book>/00_pending/ch00,ch01,ch99のひな形 と
+#                                      01_approved/ を作成(既に00_pending/があれば何もしない)
 #   3. 人間が00_screenshot/<book>/の原本画像を見ながら00_pending/chNN/へ手動で仕分け
 #      (30枚を超える章はchNN-0, chNN-1, ... に分割する)、問題なければ01_approved/へ手動で移動
-#   4. make pdf (再実行) -> 01_approved/の内容をPDF化し、01_pdf/<book>/ に生成
+#   4. make pdf book="<本名>" -> 01_approved/の内容をPDF化し、01_pdf/<book>/ に生成
+#      (テンプレート未作成の場合はエラーにし、先にmake templateを実行するよう案内する)
 # book= を省略した場合、00_screenshot/ 配下の本を全件処理する(バルク実行)。
 # 特定の1冊だけ処理したい場合は book="<本の名前>" を指定する(make screenshot の -b と同じ要領)。
+.PHONY: template
+
+template:
+	@if [ -z "$(book)" ]; then \
+		for d in src/kindle-screenshots/00_screenshot/*/; do \
+			b=$$(basename "$$d"); \
+			echo "=== $$b ==="; \
+			$(MAKE) template book="$$b" || exit 1; \
+		done; \
+	else \
+		if [ ! -d "src/kindle-screenshots/00_screenshot/$(book)" ]; then \
+			echo "ERROR: 00_screenshot/$(book)/ が見つかりません。本の名前(book=)を確認してください。"; \
+			exit 1; \
+		fi; \
+		if [ -d "src/kindle-screenshots/00_screenshot/$(book)/00_pending" ]; then \
+			echo "NOTE: '$(book)' は既にテンプレート作成済みです(00_pending/ が存在します)。"; \
+		else \
+			python3 pipeline/chapters_template.py --book "$(book)"; \
+		fi; \
+	fi
+
 .PHONY: pdf
 
 pdf: build
@@ -60,8 +81,9 @@ pdf: build
 			fi; \
 			exit 1; \
 		fi; \
-		if [ ! -f "src/kindle-screenshots/00_screenshot/$(book)/chapters.json" ]; then \
-			python3 pipeline/chapters_template.py --book "$(book)"; \
+		if [ ! -d "src/kindle-screenshots/00_screenshot/$(book)/00_pending" ]; then \
+			echo "ERROR: '$(book)' はまだテンプレートが作成されていません。先に 'make template book=\"$(book)\"' を実行してください。"; \
+			exit 1; \
 		fi; \
 		docker run --rm \
 			-v $(PWD):/workspace \

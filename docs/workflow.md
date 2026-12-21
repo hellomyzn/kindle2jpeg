@@ -16,21 +16,20 @@ flowchart TD
     classDef auto fill:#d4edda,stroke:#155724,color:#000
 
     A["🧑 make screenshot b=本名 p=ページ数"]:::human --> B["🤖 Kindleアプリをキャプチャし\n00_screenshot/本名/ に保存"]:::auto
-    B --> C["🧑 make pdf book=本名"]:::human
-    C --> D{"chapters.json が\nすでにある?"}
-    D -->|"いいえ"| E["🤖 chapters_template.pyが\n00_pending/にch00・ch01・ch99のひな形を作成"]:::auto
-    D -->|"はい"| F
-    E --> F["🧑 本の原本を見ながら\n00_pending/chNN/へ手動で仕分け\n30枚超はchNN-0,chNN-1..."]:::human
+    B --> C["🧑 make template book=本名"]:::human
+    C --> D["🤖 chapters_template.pyが\n00_pending/にch00〜ch10・ch99のひな形を作成"]:::auto
+    D --> F["🧑 本の原本を見ながら\n00_pending/chNN/へ手動で仕分け\n30枚超はchNN-0,chNN-1..."]:::human
     F --> G["🧑 問題ない章フォルダを\n01_approved/へ手動で移動"]:::human
-    G --> H["🧑 make pdf book=本名 (再実行)"]:::human
+    G --> H["🧑 make pdf book=本名"]:::human
     H --> I["🤖 01_approved/をPDF化し\nページ数を自動検証"]:::auto
     I --> J{"全章OK かつ\n00_pendingが空?"}
     J -->|"いいえ"| F
     J -->|"はい"| K["🤖 原本画像・00_pending・01_approved削除\n01_pdf/本名/ にPDF一式が完成"]:::auto
 ```
 
-- `make pdf`は`book=`を省略すると`00_screenshot/`配下の本を全件バルク処理する。
-- `make pdf`は同じコマンドを繰り返し実行する運用を前提にしている(1回目でテンプレート作成、人間が仕分け・レビュー、2回目でPDF化)。
+- `make template`/`make pdf`はどちらも`book=`を省略すると`00_screenshot/`配下の本を全件バルク処理する。
+- `make template`は既に`00_pending/`がある本に対しては何もしない(安全に再実行できる)。
+- `make pdf`は`00_pending/`が無い(=`make template`未実行)本に対してはエラーで案内する。
 
 ## フェーズ2: 章PDF → NotebookLM要約・Audio Overview(未実装)
 

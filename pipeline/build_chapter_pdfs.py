@@ -37,7 +37,6 @@ def main() -> int:
     book_dir = REPO_ROOT / "src" / "kindle-screenshots" / "00_screenshot" / args.book
     approved_root = book_dir / "01_approved"
     pending_root = book_dir / "00_pending"
-    chapters_file = book_dir / "chapters.json"
     out_dir = REPO_ROOT / "src" / "kindle-screenshots" / "01_pdf" / args.book
 
     if not approved_root.is_dir() or not any(approved_root.glob("*/*.jpg")):
@@ -99,13 +98,9 @@ def main() -> int:
         shutil.rmtree(pending_root)
     shutil.rmtree(approved_root)
 
-    # chapters.json は記録として 01_pdf/<book>/ に残す
-    if chapters_file.is_file():
-        shutil.move(str(chapters_file), str(out_dir / "chapters.json"))
-
     # 注意: book_dir(00_screenshot/<本名>/)自体は空になっても削除しない。
-    # 削除すると、誤って make pdf を再実行した際に「chapters.jsonが無い」と
-    # 判定されて存在しないフォルダに対しClaudeが目次解析を試みてしまうため。
+    # 削除すると、誤って make pdf を再実行した際に「00_pendingが無い」と
+    # 判定され、空の本フォルダに対して章分けテンプレートを再作成してしまうため。
 
     print()
     print(f"OK: 全{len(results)}章のPDF作成・検証に成功しました。")

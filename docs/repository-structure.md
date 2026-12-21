@@ -41,11 +41,9 @@ kindle2jpeg/
     └── kindle-screenshots/      # Kindleスクショ・章PDF・音声(Git管理対象外、.gitignoreで除外)
         ├── 00_screenshot/<本名>/     # ステージ1: 撮影済み・章振り分け中
         │   ├── <本名>_Page<N>.jpg    # kindle2jpeg.scpt の出力(原本)
-        │   ├── chapters.json         # chapters_template.pyが作成する記録ファイル(status="manual")
         │   ├── 00_pending/<章名>/    # 人間が原本を見ながら手動で仕分けた画像を置く場所(ch00/ch01/ch99はひな形として自動作成)
         │   └── 01_approved/<章名>/   # 人間が確認後、手動でここに移動(全章PDF化成功後、原本と合わせて削除される)
         ├── 01_pdf/<本名>/            # ステージ2: 章PDF化完了・NotebookLM投入待ち(バルク処理対象)
-        │   ├── chapters.json         # build_chapter_pdfs.pyが移動した記録
         │   ├── <本名>_<章名>.pdf     # build_chapter_pdfs.pyが生成した最終的な章PDF
         │   ├── summary_prompt.txt    # (任意)本別の要約プロンプト上書き
         │   └── audio_prompt.txt      # (任意)本別のAudio Overviewプロンプト上書き

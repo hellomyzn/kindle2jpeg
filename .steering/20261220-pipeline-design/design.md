@@ -11,15 +11,15 @@ PDFを作ってからレビューするのではなく、**画像を章フォル
 ```mermaid
 graph TD
     A[make screenshot でスクショ撮影] --> B["00_screenshot/本名/ に本名_Page N .jpg が溜まる"]
-    B --> C["make pdf (1回目): chapters_template.py"]
-    C --> D["00_screenshot/本名/00_pending/ に ch00・ch01・ch99 のひな形フォルダを作成\n01_approved/ も作成"]
+    B --> C["make template book=本名: chapters_template.py"]
+    C --> D["00_screenshot/本名/00_pending/ に ch00〜ch10・ch99 のひな形フォルダを作成\n01_approved/ も作成"]
     D --> E["人間が本名_Page N .jpg の原本を見ながら\n00_pending/章名/ へ手動で仕分け(30枚超はchNN-0,chNN-1...)"]
     E --> F{人間が仕分け結果を確認}
     F -->|OK| G["00_screenshot/本名/01_approved/章名/ へ人間が手動で移動"]
     F -->|NG| E
-    G --> H["make pdf (2回目以降): build_chapter_pdfs.py"]
+    G --> H["make pdf book=本名: build_chapter_pdfs.py"]
     H --> I{全章検証OK かつ 00_pending が空か}
-    I -->|Yes| J["元画像・00_pending/・01_approved/ を削除し、01_pdf/本名/ にPDFを生成。chapters.jsonも01_pdf/本名/へ移動"]
+    I -->|Yes| J["元画像・00_pending/・01_approved/ を削除し、01_pdf/本名/ にPDFを生成"]
     I -->|No| K[何も削除しない。エラー/未承認箇所を報告]
     J --> L[本のフォルダ丸ごと 01_pdf/ に揃っている状態。人間が任意のタイミングでNotebookLM投入をトリガー]
     L --> M["make notebook-ingest: 01_pdf/配下の本をバルク処理(ch00・ch99は要約/Audio Overview対象外)"]
@@ -39,12 +39,10 @@ graph TD
 src/kindle-screenshots/
 ├── 00_screenshot/<本名>/
 │   ├── <本名>_Page<N>.jpg     # kindle2jpeg.scpt の出力(原本)
-│   ├── chapters.json          # chapters_template.py が作成する記録ファイル(status="manual")
 │   ├── 00_pending/<章名>/     # 人間が原本を見ながら手動で仕分けた画像を置く場所(ch00/ch01/ch99はひな形として自動作成)
 │   └── 01_approved/<章名>/    # 人間が確認後、手動でここに移動
 │       (↑ 全章PDF化成功後、原本jpg・00_pending/・01_approved/ は削除される)
 ├── 01_pdf/<本名>/
-│   ├── chapters.json          # build_chapter_pdfs.py が移動した記録
 │   └── <本名>_<章名>.pdf      # 最終的な章PDF。NotebookLM投入のバルク処理対象
 └── 02_done/<本名>/
     ├── <本名>_<章名>.pdf      # NotebookLM投入が完了した章PDF
@@ -67,45 +65,50 @@ src/kindle-screenshots/
 
 当初は目次ページ・章扉ページのスクショをClaude Codeに読ませ、`make chapters book="<本名>"`で章境界(`chapters.json`)を自動検出させていた。しかし境界判定の精度が低く、品質に問題があったため廃止した(経緯: [blockers.md](./blockers.md)・[decisions.md](./decisions.md))。また自動検出には目次形式が複雑な本でトークン・時間を大量消費する問題もあった。
 
-現在は**常に人間が目視で章ごとに画像を仕分ける**方式に統一している。
+現在は**常に人間が目視で章ごとに画像を仕分ける**方式に統一している。章のページ範囲をファイルに記録する必要はないため、`chapters.json`は作らない。
 
-#### `pipeline/chapters_template.py`
+#### 1-1. `make template book="<本名>"` (`pipeline/chapters_template.py`)
 
-`make pdf`実行時、`chapters.json`が無ければ自動で以下を行う(Claude Codeは一切呼び出さない)。
+コマンド名から連想しやすいよう、テンプレート作成とPDF化を別コマンドに分けている(かつては`make pdf`が1回目でテンプレート作成・2回目でPDF化を兼ねていたが、「`make pdf`なのにPDFを作らない1回目がある」のは分かりにくいとのフィードバックを受けて分離した)。
+
+`00_pending/`が無ければ以下を行う(Claude Codeは一切呼び出さない)。既に`00_pending/`がある場合は「作成済みです」と表示するだけで何もしない(安全に再実行できる)。
 
 - `00_screenshot/<本名>/00_pending/`・`01_approved/`を作成
-- `00_pending/`配下に`ch00`・`ch01`・`ch99`のひな形フォルダを作成(目次・索引奥付は大抵どの本にもあるため)
-- `chapters.json`に`{"status": "manual", "chapters": []}`を記録(同じ本に対して`make pdf`を再実行してもテンプレートを作り直さないようにするため)
+- `00_pending/`配下に`ch00`〜`ch10`・`ch99`のひな形フォルダを作成(大抵の本はこの範囲に収まるため)
 - 人間向けに、章ごとのフォルダ仕分け手順を案内するメッセージを出力する
 
-#### 人間が行う仕分け作業
+`00_pending/`の存在そのものを「この本はテンプレート作成済み」の目印として使う。
 
-`00_screenshot/<本名>/<本名>_Page<N>.jpg`(原本)を見ながら、`00_pending/`配下に章ごとのフォルダ(`ch02`, `ch03`, ... を必要に応じて作成)を作り、該当する画像を**コピーまたは移動**で仕分ける。
+#### 1-2. 人間が行う仕分け作業
+
+`00_screenshot/<本名>/<本名>_Page<N>.jpg`(原本)を見ながら、`00_pending/`配下の章フォルダ(`ch11`以降が必要なら追加で作成)に該当する画像を**コピーまたは移動**で仕分ける。
 
 - 1つの章が30枚を超える場合は `chNN-0`, `chNN-1`, ... のように人間自身が分割する(目安: NotebookLMの要約・Audio Overviewが薄まらないよう、1章あたり30ページ程度を上限にする)。
 - 仕分けが終わったら、章フォルダを`01_approved/<章名>/`へ移動して確定する。
 
 ### 2. `make pdf book="<本名>"`
 
-1回のコマンドで以下を行う。何度でも安全に再実行できる(冪等)。
+PDF化のみを行う。何度でも安全に再実行できる(冪等)。`00_pending/`が無い(=`make template`未実行)場合はエラーにし、先に`make template`を実行するよう案内する。
 
-- `chapters.json`が無ければ`chapters_template.py`でテンプレートを作成(Claude Codeは呼び出さない)。
-- **build_chapter_pdfs.py**: `01_approved/<章名>/`ごとにPDFを作成し、画像枚数とPDFページ数が一致するか検証する。**全ての章の検証に成功し、かつ`00_pending/`に未承認の章が残っていない場合のみ**、元画像・`00_pending/`・`01_approved/`を削除し、`01_pdf/<本名>/`にPDFと`chapters.json`を生成・移動する。それ以外の場合(`01_approved/`がまだ空、または一部しか仕分けが終わっていない)は何も削除・移動しない。
+- **build_chapter_pdfs.py**: `01_approved/<章名>/`ごとにPDFを作成し、画像枚数とPDFページ数が一致するか検証する。**全ての章の検証に成功し、かつ`00_pending/`に未承認の章が残っていない場合のみ**、元画像・`00_pending/`・`01_approved/`を削除し、`01_pdf/<本名>/`にPDFを生成する。それ以外の場合(`01_approved/`がまだ空、または一部しか仕分けが終わっていない)は何も削除・移動しない。
 
 ```mermaid
 flowchart TD
-    Start["make pdf book=本名"] --> HasJson{"chapters.json が存在する?"}
-    HasJson -->|"いいえ"| Template["chapters_template.py\n00_pending・01_approved 作成\n00_pending配下にch00,ch01,ch99のひな形作成\nchapters.jsonにstatus=manualを記録\n人間向けの仕分け手順を出力"]
-    HasJson -->|"はい"| ManualSort
+    Start["make template book=本名"] --> HasPending{"00_pending/ が存在する?"}
+    HasPending -->|"いいえ"| Template["chapters_template.py\n00_pending・01_approved 作成\n00_pending配下にch00〜ch10,ch99のひな形作成\n人間向けの仕分け手順を出力"]
+    HasPending -->|"はい"| Skip["NOTE: 作成済みです(何もしない)"]
     Template --> ManualSort["人間が00_screenshot/本名/の原本画像を見ながら\n00_pending/chNN/へ手動で仕分け\n30枚超ならchNN-0,chNN-1...に分割"]
     ManualSort --> Review["人間が00_pending/の内容を確認し\n01_approved/chNN/へ手動で移動"]
-    Review --> Build["build_chapter_pdfs.py\n01_approved配下をPDF化・ページ数検証"]
+    Review --> PdfStart["make pdf book=本名"]
+    PdfStart --> HasPending2{"00_pending/ が存在する?"}
+    HasPending2 -->|"いいえ"| PdfError["ERROR: 先にmake templateを実行してください"]
+    HasPending2 -->|"はい"| Build["build_chapter_pdfs.py\n01_approved配下をPDF化・ページ数検証"]
     Build --> AllOk{"全章OK かつ\n00_pendingに未承認が残っていない?"}
-    AllOk -->|"はい"| Cleanup["原本画像・00_pending・01_approved を削除し\n01_pdf/本名/にPDF+chapters.jsonを生成"]
+    AllOk -->|"はい"| Cleanup["原本画像・00_pending・01_approved を削除し\n01_pdf/本名/にPDFを生成"]
     AllOk -->|"いいえ"| KeepAsIs["何も削除せず終了\n再度make pdfで再開可能"]
 ```
 
-### 3. 人間によるレビュー・承認(2回のmake pdfの間に行う)
+### 3. 人間によるレビュー・承認(make templateとmake pdfの間に行う)
 
 `00_screenshot/<本名>/00_pending/<章名>/` の画像をFinderなどで確認し、問題なければ `01_approved/<章名>/` へ**人間が手動で**移動する。この移動はAIが代行しない(誤った章分割のまま次の工程に進むことを防ぐための、人間専用の確認ポイント)。
 
@@ -154,7 +157,7 @@ python3 pipeline/notebooklm_runner.py ingest
 
 ## 現在の状態確認: `make status`(実装済み)
 
-`pipeline/status.py`が`00_screenshot` / `01_pdf` / `02_done`それぞれの本の件数・chapters.jsonの有無・章数・`00_pending`/`01_approved`の件数・PDF数・audio数を表示する。Issue [#2](https://github.com/hellomyzn/kindle2jpeg/issues/2)として要望を先に記録した上で実装した。ホスト上でPython標準ライブラリのみで動作するため、コンテナ不要。
+`pipeline/status.py`が`00_screenshot` / `01_pdf` / `02_done`それぞれの本の件数・タイトル一覧を表示する(footprints側の要約済み・Audio Overview化済みの本も合わせて表示)。Issue [#2](https://github.com/hellomyzn/kindle2jpeg/issues/2)として要望を先に記録した上で実装した。ホスト上でPython標準ライブラリのみで動作するため、コンテナ不要。
 
 ## 既知の技術的な落とし穴: macOSのNFC/NFD文字正規化
 
