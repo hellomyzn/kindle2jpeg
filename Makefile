@@ -97,9 +97,10 @@ status: build
 	docker run --rm \
 		-v $(PWD):/workspace \
 		-v $(FOOTPRINTS_DIR):/footprints:ro \
+		-e FOOTPRINTS_ROOT=/footprints \
 		-w /workspace \
 		$(IMAGE_NAME) \
-		python3 pipeline/status.py
+		python3 -m cli.status_cli
 
 # --- フェーズ2: 01_pdf/配下の章PDFをNotebookLMに投入し、要約・Audio Overviewを生成する ---
 # NotebookLMアカウントにはトークン/クォータ制限があり、バルク処理では最後まで

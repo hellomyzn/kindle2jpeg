@@ -15,6 +15,11 @@ class ScreenshotRepository:
     def book_dir(self, book: str) -> Path:
         return SCREENSHOT_ROOT / book
 
+    def list_books(self) -> list[str]:
+        if not SCREENSHOT_ROOT.is_dir():
+            return []
+        return sorted(d.name for d in SCREENSHOT_ROOT.iterdir() if d.is_dir())
+
     def pending_dir(self, book: str) -> Path:
         return self.book_dir(book) / "00_pending"
 
