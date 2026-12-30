@@ -6,23 +6,42 @@
 (単一の完了マーカーに頼らない)。これにより、クォータ制限で処理が途中で打ち切られても、
 次回実行時に完了済みの分を再生成せずに再開できる。
 
-Audio Overview生成などでクォータ/レート制限に達したと判断した場合は、他の章・他の処理を
-試さずに直ちに処理を打ち切る(QuotaExceededをそのまま呼び出し元まで伝播させる)。
+Audio Overview生成は1ノートブックにつき同時に1件までしか実行できないことを実機で確認済み
+(2件同時に`generate audio`すると2件目はRateLimitErrorになり、リトライしても解消しない)。
+そのため「真の並列」ではなく、**要約生成(メインスレッド、章ごとに逐次)とAudio生成
+(専用ワーカースレッド、キュー経由で1件ずつ)を分離する**パイプライン構成にしている
+(Issue #5)。これにより、ある章のAudio生成を待っている間に次の章の要約生成を進められ、
+Audio生成の待ち時間によって全体の処理がブロックされなくなる。
 
-章の開始・スキップ・完了・失敗といった進捗は、処理の最中にリアルタイムで見える必要があるため
-(特にAudio生成は長時間ブロックする)、このサービス自身がロガー経由でコンソール/ログファイルへ
-出力する(controller側で事後にまとめて表示するのではない)。
+スレッド間の責務分担:
+- `.notebook_id`/`.author`/`.sources/*.id`キャッシュファイルへの書き込みは**メインスレッドのみ**
+  が行う(`_ensure_source()`/`_ensure_book_notebook()`はメインスレッドからしか呼ばない)。
+  Audioワーカーには解決済みのsource_idだけをAudioJobとして渡すことで、2スレッドが同じ
+  キャッシュファイルへ同時書き込みする競合を避けている。
+- 章ごとの最終結果(`results`辞書)は、Audio生成が不要だった章は**メインスレッドのみ**が、
+  Audio生成が必要だった章は**ワーカースレッドのみ**が書き込む(1章につき書き込み主体は
+  常に1つ)。`results_lock`はこの辞書への読み書きを保護する。
+- クォータ/レート制限はどちらのスレッドでも検知しうる。検知した側が`stop_event`を立てる。
+  メインスレッドはそれ以降の章の処理を打ち切り、ワーカーはキューに残っている未処理分を
+  (生成を試みずに)読み捨てて終了する。
+
+進捗ログについて: Audio生成の経過時間を`\r`で上書きするステータスバー表示(StatusLine)は、
+メインスレッドの通常のログ出力と同じ端末行を取り合うと表示が壊れるため、2スレッド化に伴い
+廃止した(開始・完了のログのみに簡略化)。より洗練された「要約用1行+Audio用1行」の同時表示は
+必要になれば別途対応する。
 """
 from __future__ import annotations
 
 import logging
+import queue
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 from common.config import AUDIO_POLL_INTERVAL_SECONDS, AUDIO_TIMEOUT_SECONDS, SOURCE_ADD_TIMEOUT_SECONDS
-from common.logging_setup import StatusLine
+from models.audio_job import AudioJob
 from models.chapter import Chapter, is_excluded_chapter
 from models.exceptions import QuotaExceeded
 from models.generation_result import ChapterOutcome, ChapterStatus, GenerationResult
@@ -66,30 +85,56 @@ class NotebookIngestService:
             for c in chapters
         )
         if pending:
-            # 本につき1つのノートブック(プロジェクト)を作成・再利用する。章ごとには作らない
-            # (以前は章ごとに別ノートブックを作っており、プロジェクトが乱立して分かりにくい
-            # という指摘を受けて変更した)。
+            # 本につき1つのノートブック(プロジェクト)を作成・再利用する。章ごとには作らない。
             self._ensure_book_notebook(book)
 
         total = len(chapters)
-        outcomes: list[ChapterOutcome] = []
-        for index, chapter in enumerate(chapters, 1):
-            try:
-                outcome = self._process_chapter(book, chapter, index, total)
-            except QuotaExceeded as e:
-                self._logger.info(
-                    f"  {chapter.name} ({index}/{total}章目): "
-                    f"クォータ/レート制限を検知したため処理を打ち切ります: {e}"
-                )
-                self._logger.info(
-                    "NOTE: しばらく待ってから再度 make notebook を実行すると、"
-                    "完了済みの分はスキップして再開します。"
-                )
-                return GenerationResult(
-                    book=book, status="quota_exceeded", chapters=outcomes, quota_message=str(e)
-                )
-            outcomes.append(outcome)
+        results: dict[str, ChapterOutcome] = {}
+        results_lock = threading.Lock()
+        stop_event = threading.Event()
+        quota_holder: list[str] = []
+        audio_queue: queue.Queue[AudioJob | None] = queue.Queue()
 
+        worker = threading.Thread(
+            target=self._audio_worker,
+            args=(book, audio_queue, results, results_lock, stop_event, quota_holder),
+        )
+        worker.start()
+
+        try:
+            for index, chapter in enumerate(chapters, 1):
+                if stop_event.is_set():
+                    break
+                try:
+                    self._process_chapter_summary(book, chapter, index, total, results, results_lock, audio_queue)
+                except QuotaExceeded as e:
+                    stop_event.set()
+                    with results_lock:
+                        if not quota_holder:
+                            quota_holder.append(str(e))
+                    self._logger.info(
+                        f"  {chapter.name} ({index}/{total}章目): "
+                        f"クォータ/レート制限を検知したため処理を打ち切ります: {e}"
+                    )
+                    break
+        finally:
+            audio_queue.put(None)
+            worker.join()
+
+        if stop_event.is_set():
+            self._logger.info(
+                "NOTE: しばらく待ってから再度 make notebook を実行すると、"
+                "完了済みの分はスキップして再開します。"
+            )
+            with results_lock:
+                outcomes = [results[c.name] for c in chapters if c.name in results]
+                quota_message = quota_holder[0] if quota_holder else ""
+            return GenerationResult(
+                book=book, status="quota_exceeded", chapters=outcomes, quota_message=quota_message
+            )
+
+        with results_lock:
+            outcomes = [results[c.name] for c in chapters]
         all_ok = all(o.status != ChapterStatus.FAILED for o in outcomes)
         return GenerationResult(book=book, status="completed" if all_ok else "failed", chapters=outcomes)
 
@@ -104,6 +149,7 @@ class NotebookIngestService:
         return notebook_id
 
     def _ensure_source(self, book: str, chapter: str, pdf_path: Path) -> str:
+        # メインスレッドからのみ呼び出す(キャッシュファイルへの書き込みを1スレッドに限定するため)。
         source_id = self._cache_repo.read_source_id(book, chapter)
         if source_id is not None:
             return source_id
@@ -114,6 +160,7 @@ class NotebookIngestService:
         return source_id
 
     def _get_or_detect_author(self, book: str) -> str:
+        # メインスレッドからのみ呼び出す(_ensure_sourceを内部で使うため)。
         author = self._cache_repo.read_author(book)
         if author is not None:
             return author
@@ -140,52 +187,29 @@ class NotebookIngestService:
         )
         return header + prompt_text
 
-    def _generate_audio_with_progress(self, label: str, audio_prompt: Path, main_source_id: str) -> None:
-        task_id = self._notebooklm_repo.start_generate_audio(audio_prompt, main_source_id)
-        self._logger.info(
-            f"  {label}: Audio Overview生成を開始しました"
-            f"(最大{AUDIO_TIMEOUT_SECONDS // 60}分程度かかる場合があります)"
-        )
+    def _process_chapter_summary(
+        self,
+        book: str,
+        chapter: Chapter,
+        index: int,
+        total: int,
+        results: dict[str, ChapterOutcome],
+        results_lock: threading.Lock,
+        audio_queue: queue.Queue[AudioJob | None],
+    ) -> None:
+        """要約生成(メインスレッド側)を行い、Audio生成が必要ならジョブをキューへ渡す。
 
-        start = time.monotonic()
-        try:
-            while True:
-                elapsed = time.monotonic() - start
-                if elapsed > AUDIO_TIMEOUT_SECONDS:
-                    raise subprocess.CalledProcessError(
-                        1, ["notebooklm", "artifact", "poll", task_id],
-                        "", "timeout waiting for audio generation",
-                    )
-
-                poll = self._notebooklm_repo.poll_artifact(task_id)
-                status = poll["status"]
-                if status == "completed":
-                    self._logger.info(
-                        f"  {label}: Audio Overview生成が完了しました(所要約{int(elapsed // 60)}分)"
-                    )
-                    return
-                if status in ("failed", "rate_limited"):
-                    if status == "rate_limited":
-                        raise QuotaExceeded(str(poll)[:500])
-                    raise subprocess.CalledProcessError(
-                        1, ["notebooklm", "artifact", "poll", task_id], str(poll), "",
-                    )
-
-                mins, secs = divmod(int(elapsed), 60)
-                StatusLine.update(f"  {label}: Audio生成中... 経過 {mins}分{secs:02d}秒")
-                time.sleep(AUDIO_POLL_INTERVAL_SECONDS)
-        finally:
-            # 正常終了・例外どちらの場合も、上書き中の行をきれいに消してから次のログへ進む。
-            StatusLine.clear()
-
-    def _process_chapter(self, book: str, chapter: Chapter, index: int, total: int) -> ChapterOutcome:
+        Audio生成が不要な章(既存、またはそもそも不要)の最終結果はここで直接resultsへ書く。
+        Audio生成が必要な章の最終結果は、ここでは書かず`_audio_worker`に委ねる(1章の結果を
+        書き込む主体を常に1スレッドに限定するため)。
+        """
         name = chapter.name
         # ch00/ch99は要約・Audio化の対象外(前付け・索引奥付)。呼び出し元のingest()は
         # target_chapters()で既に除外済みのはずだが、将来の変更で誤ってこのメソッドへ
         # 直接渡されることがないよう、ここでも明示的に検査する(Issue #8)。
         if is_excluded_chapter(name):
             raise AssertionError(
-                f"ch00/ch99(除外対象の章)が_process_chapterに渡されました: book={book}, chapter={name}"
+                f"ch00/ch99(除外対象の章)が_process_chapter_summaryに渡されました: book={book}, chapter={name}"
             )
         need_summary = not self._footprints_repo.summary_exists(book, name)
         need_audio = not self._pdf_repo.has_audio(book, name)
@@ -193,15 +217,15 @@ class NotebookIngestService:
 
         if not need_summary and not need_audio:
             self._logger.info(f"  {name} {progress}: 要約・Audioともに既に存在するためスキップ")
-            return ChapterOutcome(chapter=name, status=ChapterStatus.SKIPPED_EXISTING)
+            with results_lock:
+                results[name] = ChapterOutcome(chapter=name, status=ChapterStatus.SKIPPED_EXISTING)
+            return
 
         self._logger.info(
             f"  {name} {progress}: 処理開始(要約{'生成' if need_summary else '既存'} / "
-            f"Audio{'生成' if need_audio else '既存'})"
+            f"Audio{'生成キュー投入' if need_audio else '既存'})"
         )
         try:
-            # ノートブックは呼び出し元(ingest)で本につき1回だけ作成・use済み。
-            # ここでは章のPDFをその本のノートブックへ追加ソースとして登録するのみ。
             main_source_id = self._ensure_source(book, name, chapter.pdf_path)
 
             if need_summary:
@@ -227,18 +251,118 @@ class NotebookIngestService:
                 self._footprints_repo.write_summary_markdown(book, name, author, answer_text.strip())
                 self._logger.info(f"  {name} {progress}: 要約生成が完了しました")
 
-            if need_audio:
-                audio_prompt = self._prompt_repo.resolve(book, name, "audio")
-                self._generate_audio_with_progress(f"{name} {progress}", audio_prompt, main_source_id)
-                audio_out = self._pdf_repo.audio_path(book, name)
-                audio_out.parent.mkdir(parents=True, exist_ok=True)
-                self._notebooklm_repo.download_audio(audio_out)
+            audio_prompt_path = self._prompt_repo.resolve(book, name, "audio") if need_audio else None
+        except QuotaExceeded:
+            raise
         except subprocess.CalledProcessError as e:
             self._logger.warning(f"  {name} {progress}: FAILED - {e.cmd} (stderr: {e.stderr.strip()[:500]})")
-            return ChapterOutcome(chapter=name, status=ChapterStatus.FAILED, detail=str(e))
+            with results_lock:
+                results[name] = ChapterOutcome(chapter=name, status=ChapterStatus.FAILED, detail=str(e))
+            return
         except FileNotFoundError as e:
             self._logger.warning(f"  {name} {progress}: FAILED - {e}")
-            return ChapterOutcome(chapter=name, status=ChapterStatus.FAILED, detail=str(e))
+            with results_lock:
+                results[name] = ChapterOutcome(chapter=name, status=ChapterStatus.FAILED, detail=str(e))
+            return
 
-        self._logger.info(f"  {name} {progress}: 完了")
-        return ChapterOutcome(chapter=name, status=ChapterStatus.COMPLETED)
+        if need_audio:
+            audio_queue.put(AudioJob(
+                chapter=name, index=index, total=total, source_id=main_source_id, prompt_path=audio_prompt_path,
+            ))
+        else:
+            self._logger.info(f"  {name} {progress}: 完了")
+            with results_lock:
+                results[name] = ChapterOutcome(chapter=name, status=ChapterStatus.COMPLETED)
+
+    def _audio_worker(
+        self,
+        book: str,
+        audio_queue: queue.Queue[AudioJob | None],
+        results: dict[str, ChapterOutcome],
+        results_lock: threading.Lock,
+        stop_event: threading.Event,
+        quota_holder: list[str],
+    ) -> None:
+        """キューからAudio生成ジョブを1件ずつ取り出して処理する(1ノートブックにつき同時に
+        1件までしかAudio生成できないため、ここでの逐次処理が実機検証済みの制約に合致する)。
+        """
+        while True:
+            job = audio_queue.get()
+            if job is None:
+                return
+            if stop_event.is_set():
+                # クォータ超過が既に検知されている場合、残りのジョブは生成を試みずに読み捨てる
+                # (次回実行時にhas_audio()がFalseのまま残るので、再開時に自動的に対象になる)。
+                continue
+
+            name = job.chapter
+            progress = f"({job.index}/{job.total}章目)"
+            try:
+                self._generate_and_download_audio(book, name, progress, job.source_id, job.prompt_path)
+            except QuotaExceeded as e:
+                stop_event.set()
+                with results_lock:
+                    if not quota_holder:
+                        quota_holder.append(str(e))
+                self._logger.info(
+                    f"  {name} {progress}: クォータ/レート制限を検知したため処理を打ち切ります: {e}"
+                )
+                continue
+            except subprocess.CalledProcessError as e:
+                self._logger.warning(
+                    f"  {name} {progress}: Audio生成FAILED - {e.cmd} (stderr: {e.stderr.strip()[:500]})"
+                )
+                with results_lock:
+                    results[name] = ChapterOutcome(chapter=name, status=ChapterStatus.FAILED, detail=str(e))
+                continue
+            except Exception as e:
+                # 想定外の例外でもこのスレッドを黙って落とさない。ここで拾わないと、この章の
+                # resultsエントリが永久に欠落し、ingest()の最後でKeyErrorになってしまう。
+                self._logger.warning(f"  {name} {progress}: Audio生成FAILED(予期しないエラー) - {e}")
+                with results_lock:
+                    results[name] = ChapterOutcome(chapter=name, status=ChapterStatus.FAILED, detail=str(e))
+                continue
+
+            self._logger.info(f"  {name} {progress}: 完了")
+            with results_lock:
+                results[name] = ChapterOutcome(chapter=name, status=ChapterStatus.COMPLETED)
+
+    def _generate_and_download_audio(
+        self, book: str, chapter: str, progress: str, source_id: str, prompt_path: Path,
+    ) -> None:
+        label = f"{chapter} {progress}"
+        task_id = self._notebooklm_repo.start_generate_audio(prompt_path, source_id)
+        self._logger.info(
+            f"  {label}: Audio Overview生成を開始しました"
+            f"(最大{AUDIO_TIMEOUT_SECONDS // 60}分程度かかる場合があります)"
+        )
+
+        start = time.monotonic()
+        while True:
+            elapsed = time.monotonic() - start
+            if elapsed > AUDIO_TIMEOUT_SECONDS:
+                raise subprocess.CalledProcessError(
+                    1, ["notebooklm", "artifact", "poll", task_id],
+                    "", "timeout waiting for audio generation",
+                )
+
+            poll = self._notebooklm_repo.poll_artifact(task_id)
+            status = poll["status"]
+            if status == "completed":
+                self._logger.info(
+                    f"  {label}: Audio Overview生成が完了しました(所要約{int(elapsed // 60)}分)"
+                )
+                break
+            if status in ("failed", "rate_limited"):
+                if status == "rate_limited":
+                    raise QuotaExceeded(str(poll)[:500])
+                raise subprocess.CalledProcessError(
+                    1, ["notebooklm", "artifact", "poll", task_id], str(poll), "",
+                )
+            time.sleep(AUDIO_POLL_INTERVAL_SECONDS)
+
+        # task_idはartifact_idとしてそのまま使える。--artifactで明示的に指定することで、
+        # 「最新のAudio」ではなく確実にこの章のものをダウンロードする(Issue #5)。
+        audio_out = self._pdf_repo.audio_path(book, chapter)
+        audio_out.parent.mkdir(parents=True, exist_ok=True)
+        self._notebooklm_repo.download_audio(audio_out, artifact_id=task_id)

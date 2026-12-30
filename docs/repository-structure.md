@@ -34,7 +34,7 @@ kindle2jpeg/
     └── python/                 # パイプライン実行コード(クリーンアーキテクチャ構成)
         ├── common/                 # 設定読み込み・ロギングなど横断的な共通モジュール
         │   ├── config.py           # リポジトリ直下の.envを読み込み、REPO_ROOT/DATA_ROOT等の定数を公開
-        │   └── logging_setup.py    # setup_logging(name, log_file), StatusLine(進捗の1行上書き表示)
+        │   └── logging_setup.py    # setup_logging(name, log_file)
         ├── cli/                    # 最薄のエントリポイント(argparse定義+終了コードのreturn/exitのみ)
         │   ├── template_cli.py             # was pipeline/chapters_template.py
         │   ├── build_pdfs_cli.py           # was pipeline/build_chapter_pdfs.py
@@ -68,6 +68,7 @@ kindle2jpeg/
         │   └── prompt_repository.py              # プロンプト解決順序(本別/章別/デフォルト)
         ├── models/                 # DTO
         │   ├── chapter.py           # Chapter, parse_chapter_name(), is_excluded_chapter()
+        │   ├── audio_job.py         # AudioJob(Audioワーカースレッドへキュー経由で渡すジョブ)
         │   ├── generation_result.py # ChapterStatus, ChapterOutcome, GenerationResult
         │   ├── organize_result.py   # OrganizeResult
         │   ├── task_document.py     # TaskDocument(「本を読む」タスクの純粋なテキスト操作), build_task_draft_text()

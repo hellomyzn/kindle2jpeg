@@ -58,8 +58,18 @@
   - `DEBUG`: 実行した`notebooklm`/`claude -p`コマンドの内容、終了コード、実行時間、stdout/stderr全文。**ログファイルのみ**(コンソールには出さず、要点だけを見やすくする)。
   - `WARNING`/`ERROR`: クォータ超過・想定外の失敗。コンソール + ログファイルの両方に出す。
 - **フォーマット**(ログファイル): `YYYY-MM-DD HH:MM:SS LEVEL  [ロガー名] メッセージ`
-- **進捗の表示**: 長時間ブロックする処理(Audio Overview生成等)は、`common/logging_setup.py`の`StatusLine`で1行を`\r`上書きし、経過時間を表示する(ログファイルには残さない使い捨ての表示)。
+- **進捗の表示**: Audio Overview生成(1章あたり最大20分程度)はメインスレッドをブロックしない専用ワーカースレッドで処理するため(下記「並列化」参照)、`\r`で1行を上書きするステータスバー表示は廃止した(別スレッドの通常ログと同じ端末行を取り合うと表示が壊れるため)。開始・完了のタイミングでINFOログを出すのみに簡略化している。
 - **ローテーション**: 自動削除・自動ローテーションは行わない(個人利用の小規模ツールのため、溜まってきたら手動で削除する運用)。
+
+## 並列化の方針(Audio Overview生成)
+
+`notebook_ingest_service.py`は、要約生成(メインスレッド、章ごとに逐次)とAudio Overview生成(専用ワーカースレッド、`queue.Queue`経由で1件ずつ)を分離している(Issue #5)。
+
+- 1ノートブックにつき同時に実行できるAudio Overview生成は1件までであることを実機で確認済み(2件同時に`generate audio`すると2件目は`RateLimitError`になり、`--retry`付きでも解消しない)。そのため「真の並列」ではなく、Audio生成の待機中に次の章の要約生成を進める**パイプライン構成**にしている。
+- `.notebook_id`/`.author`/`.sources/*.id`キャッシュファイルへの書き込みは**メインスレッドのみ**が行う。Audioワーカーには解決済みのsource_idだけをAudioJob(`models/audio_job.py`)として渡し、2スレッドが同じキャッシュファイルへ同時書き込みする競合を避ける。
+- Audioのダウンロードは`notebooklm download audio --artifact <task_id>`で明示的にartifact IDを指定する(`generate audio`が返すtask_idはそのままartifact_idとして使える仕様)。「最新のAudio」を取得する`--latest`(デフォルト)ではなく、確実にその章のものを取得するため。
+- クォータ/レート制限はどちらのスレッドでも検知しうる。検知した側が共有の`threading.Event`を立て、メインスレッドは以降の章の処理を打ち切り、ワーカーはキューに残っている未処理分を生成せずに読み捨てて終了する。
+- ワーカースレッド内の例外は(想定内のQuotaExceeded/CalledProcessErrorに加えて)`Exception`全体を捕捉し、必ずその章の結果をFAILEDとして記録する。これを怠ると、スレッドが黙って落ちた章の結果が永久に欠落し、`ingest()`の最後でKeyErrorになる(実装時に実際に踏んだ不具合)。
 - 新しいサービスを追加する際は、`print()`で直接標準出力に書くのではなく、`setup_logging(name, log_file)`を踏襲すること。
 
 ## 命名規則

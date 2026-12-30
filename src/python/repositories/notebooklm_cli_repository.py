@@ -85,5 +85,11 @@ class NotebooklmCliRepository:
         result = self._run(["notebooklm", "artifact", "poll", task_id, "--json"])
         return json.loads(result.stdout)
 
-    def download_audio(self, out_path: Path) -> None:
-        self._run(["notebooklm", "download", "audio", str(out_path), "--force"])
+    def download_audio(self, out_path: Path, artifact_id: str) -> None:
+        # task_id(generate audioの戻り値)はartifact_idとしてそのまま使える(CLIのpoll/wait
+        # コマンドのヘルプに明記されている仕様)。--artifactで明示的に指定することで、
+        # Audio生成を複数章並行させた場合でも「最新のAudio」ではなく確実にその章のものを取得する
+        # (Issue #5: 章とAudioの対応付けを誤らないようにするための要件)。
+        self._run([
+            "notebooklm", "download", "audio", str(out_path), "--artifact", artifact_id, "--force",
+        ])

@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import logging
-import sys
 from pathlib import Path
 
 
@@ -34,23 +33,3 @@ def setup_logging(name: str, log_file: Path | None) -> logging.Logger:
         logger.addHandler(file_handler)
 
     return logger
-
-
-class StatusLine:
-    """ターミナルの1行を上書きして進捗を表示する(ログファイルには書かない)。
-
-    要約・Audio生成は現状は順次実行なので1行で足りるが、将来並列化した場合は
-    「要約用の行」「Audio用の行」など複数行をそれぞれ上書きする仕組みへ拡張が必要になる
-    (Issue #5参照)。標準出力への直接書き込みのため、loggingのコンソールハンドラとは
-    別経路(使い捨ての表示用で、ログファイルには残らない)。
-    """
-
-    @staticmethod
-    def update(text: str) -> None:
-        sys.stdout.write(f"\r{text}\x1b[K")
-        sys.stdout.flush()
-
-    @staticmethod
-    def clear() -> None:
-        sys.stdout.write("\r\x1b[K")
-        sys.stdout.flush()

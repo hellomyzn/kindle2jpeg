@@ -1,36 +1,202 @@
 """services/notebook_ingest_service.pyのサービス層テスト(リポジトリはモック)。
 
-_process_chapter()がch00/ch99(除外対象の章)を渡された場合に即座に例外を送出し、
-NotebookLM CLIを一切呼び出さないことを固定化する(Issue #8)。通常のingest()の
-ループはtarget_chapters()で既に除外済みのchapterしか渡さないため、この経路は
-将来の変更で誤って呼び出された場合の安全装置として機能する。
+Issue #5: 要約生成(メインスレッド)とAudio生成(ワーカースレッド、キュー経由で1件ずつ)の
+分離が正しく機能することを検証する。あわせてIssue #8: ch00/ch99が渡された場合に
+即座に例外を送出し、NotebookLM CLIを一切呼び出さないことも固定化する。
 """
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
 from models.chapter import Chapter
+from models.exceptions import QuotaExceeded
+from models.generation_result import ChapterStatus
+from repositories.notebooklm_cli_repository import NotebooklmCliRepository
 from services.notebook_ingest_service import NotebookIngestService
 
 
-def test_process_chapter_rejects_ch00_without_touching_cli() -> None:
+def chapters(names):
+    return [Chapter(name=n, pdf_path=Path(f"/fake/{n}.pdf")) for n in names]
+
+
+def make_service(pdf_repo=None, cache_repo=None, notebooklm_repo=None, prompt_repo=None, footprints_repo=None):
+    import logging
+    logger = logging.getLogger("test_notebook_ingest_service")
+    logger.handlers.clear()
+    logger.addHandler(logging.NullHandler())
+    logger.setLevel(logging.INFO)
+    return NotebookIngestService(
+        pdf_repo=pdf_repo or MagicMock(),
+        cache_repo=cache_repo or MagicMock(),
+        notebooklm_repo=notebooklm_repo or MagicMock(),
+        prompt_repo=prompt_repo or MagicMock(),
+        footprints_repo=footprints_repo or MagicMock(),
+        logger=logger,
+    )
+
+
+def test_process_chapter_summary_rejects_ch00_without_touching_cli() -> None:
     notebooklm_repo = MagicMock()
     footprints_repo = MagicMock()
     footprints_repo.summary_exists.return_value = False
     pdf_repo = MagicMock()
     pdf_repo.has_audio.return_value = False
 
-    service = NotebookIngestService(
-        pdf_repo=pdf_repo, notebooklm_repo=notebooklm_repo, footprints_repo=footprints_repo,
-    )
+    service = make_service(pdf_repo=pdf_repo, notebooklm_repo=notebooklm_repo, footprints_repo=footprints_repo)
     chapter = Chapter(name="ch00", pdf_path=Path("/fake/book_ch00.pdf"))
 
+    import queue
     with pytest.raises(AssertionError):
-        service._process_chapter("book", chapter, 1, 1)
+        service._process_chapter_summary("book", chapter, 1, 1, {}, threading.Lock(), queue.Queue())
 
     notebooklm_repo.add_source.assert_not_called()
     notebooklm_repo.start_generate_audio.assert_not_called()
     footprints_repo.write_summary_markdown.assert_not_called()
+
+
+def test_ingest_all_chapters_already_done_spawns_no_cli_calls() -> None:
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01", "ch02"])
+    pdf_repo.has_audio.return_value = True
+    notebooklm_repo = MagicMock()
+    footprints_repo = MagicMock()
+    footprints_repo.summary_exists.return_value = True
+
+    service = make_service(pdf_repo=pdf_repo, notebooklm_repo=notebooklm_repo, footprints_repo=footprints_repo)
+    result = service.ingest("book")
+
+    assert result.status == "completed"
+    assert all(o.status == ChapterStatus.SKIPPED_EXISTING for o in result.chapters)
+    notebooklm_repo.create_notebook.assert_not_called()
+    notebooklm_repo.start_generate_audio.assert_not_called()
+
+
+def test_ingest_processes_summary_sequentially_and_audio_via_worker(tmp_path) -> None:
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01", "ch02"])
+    pdf_repo.has_audio.return_value = False
+    pdf_repo.ch00_path.return_value = None
+    pdf_repo.audio_path.side_effect = lambda book, c: tmp_path / f"{c}_audio.m4a"
+
+    cache_repo = MagicMock()
+    cache_repo.read_notebook_id.return_value = "nb-1"
+    cache_repo.read_source_id.side_effect = lambda book, c: None
+    cache_repo.read_author.return_value = "著者"
+
+    notebooklm_repo = MagicMock()
+    notebooklm_repo.add_source.side_effect = lambda path, timeout: f"src-{path.stem}"
+    notebooklm_repo.ask.return_value = "要約本文"
+    notebooklm_repo.start_generate_audio.return_value = "task-id"
+    notebooklm_repo.poll_artifact.return_value = {"status": "completed"}
+
+    prompt_repo = MagicMock()
+    prompt_repo.resolve.return_value = Path(__file__)  # 実在する読み取り可能なファイルで代用
+
+    footprints_repo = MagicMock()
+    footprints_repo.summary_exists.return_value = False
+
+    service = make_service(
+        pdf_repo=pdf_repo, cache_repo=cache_repo, notebooklm_repo=notebooklm_repo,
+        prompt_repo=prompt_repo, footprints_repo=footprints_repo,
+    )
+    result = service.ingest("book")
+
+    assert result.status == "completed"
+    assert {o.chapter for o in result.chapters} == {"ch01", "ch02"}
+    assert all(o.status == ChapterStatus.COMPLETED for o in result.chapters)
+    # 要約はch01→ch02の順でメインスレッドから逐次呼ばれる。
+    assert notebooklm_repo.ask.call_count == 2
+    # Audio生成はワーカーがキューから1件ずつ処理するため2回呼ばれる。
+    assert notebooklm_repo.start_generate_audio.call_count == 2
+    # ダウンロードはartifact_id(=task_id)を明示的に指定して行われる(章の取り違え防止、Issue #5)。
+    for call in notebooklm_repo.download_audio.call_args_list:
+        assert call.kwargs.get("artifact_id") == "task-id" or call.args[-1] == "task-id"
+
+
+def test_ingest_quota_exceeded_during_summary_stops_before_remaining_chapters() -> None:
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01", "ch02"])
+    pdf_repo.has_audio.return_value = False
+    pdf_repo.ch00_path.return_value = None
+
+    cache_repo = MagicMock()
+    cache_repo.read_notebook_id.return_value = "nb-1"
+    cache_repo.read_source_id.return_value = None
+    cache_repo.read_author.return_value = "著者"
+
+    notebooklm_repo = MagicMock()
+    notebooklm_repo.add_source.return_value = "src-1"
+    notebooklm_repo.ask.side_effect = QuotaExceeded("quota exceeded (simulated)")
+
+    prompt_repo = MagicMock()
+    prompt_repo.resolve.return_value = Path(__file__)
+
+    footprints_repo = MagicMock()
+    footprints_repo.summary_exists.return_value = False
+
+    service = make_service(
+        pdf_repo=pdf_repo, cache_repo=cache_repo, notebooklm_repo=notebooklm_repo,
+        prompt_repo=prompt_repo, footprints_repo=footprints_repo,
+    )
+    result = service.ingest("book")
+
+    assert result.status == "quota_exceeded"
+    assert result.chapters == []  # ch01の時点で打ち切られたため確定した章は無い
+    # ch02のソース登録は一切試みられない(即座に打ち切られたことの確認)。
+    assert notebooklm_repo.add_source.call_count == 1
+    notebooklm_repo.start_generate_audio.assert_not_called()
+
+
+def test_ingest_quota_exceeded_during_audio_worker_stops_remaining_audio_jobs() -> None:
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01", "ch02"])
+    pdf_repo.has_audio.return_value = False
+    pdf_repo.ch00_path.return_value = None
+    pdf_repo.audio_path.side_effect = lambda book, c: Path(f"/fake/{c}_audio.m4a")
+
+    cache_repo = MagicMock()
+    cache_repo.read_notebook_id.return_value = "nb-1"
+    cache_repo.read_source_id.side_effect = lambda book, c: None
+    cache_repo.read_author.return_value = "著者"
+
+    notebooklm_repo = MagicMock()
+    notebooklm_repo.add_source.side_effect = lambda path, timeout: f"src-{path.stem}"
+    notebooklm_repo.ask.return_value = "要約本文"
+    notebooklm_repo.start_generate_audio.return_value = "task-id"
+    # 最初のpollでrate_limitedを返し、Audio生成側でQuotaExceededを検知させる。
+    notebooklm_repo.poll_artifact.return_value = {"status": "rate_limited"}
+
+    prompt_repo = MagicMock()
+    prompt_repo.resolve.return_value = Path(__file__)
+
+    footprints_repo = MagicMock()
+    footprints_repo.summary_exists.return_value = False
+
+    service = make_service(
+        pdf_repo=pdf_repo, cache_repo=cache_repo, notebooklm_repo=notebooklm_repo,
+        prompt_repo=prompt_repo, footprints_repo=footprints_repo,
+    )
+    result = service.ingest("book")
+
+    assert result.status == "quota_exceeded"
+    # ch02のAudioジョブはキューに残ったまま、生成を試みられずに読み捨てられる。
+    notebooklm_repo.download_audio.assert_not_called()
+
+
+def test_notebooklm_cli_repository_download_audio_uses_artifact_flag() -> None:
+    repo = NotebooklmCliRepository(logger=MagicMock())
+    repo._run = MagicMock(return_value=MagicMock(stdout="{}"))
+
+    repo.download_audio(Path("/fake/out.m4a"), artifact_id="task-123")
+
+    cmd = repo._run.call_args[0][0]
+    assert "--artifact" in cmd
+    assert "task-123" in cmd
