@@ -23,7 +23,7 @@ from pathlib import Path
 
 from common.config import AUDIO_POLL_INTERVAL_SECONDS, AUDIO_TIMEOUT_SECONDS, SOURCE_ADD_TIMEOUT_SECONDS
 from common.logging_setup import StatusLine
-from models.chapter import Chapter
+from models.chapter import Chapter, is_excluded_chapter
 from models.exceptions import QuotaExceeded
 from models.generation_result import ChapterOutcome, ChapterStatus, GenerationResult
 from repositories.cache_repository import CacheRepository
@@ -180,6 +180,13 @@ class NotebookIngestService:
 
     def _process_chapter(self, book: str, chapter: Chapter, index: int, total: int) -> ChapterOutcome:
         name = chapter.name
+        # ch00/ch99は要約・Audio化の対象外(前付け・索引奥付)。呼び出し元のingest()は
+        # target_chapters()で既に除外済みのはずだが、将来の変更で誤ってこのメソッドへ
+        # 直接渡されることがないよう、ここでも明示的に検査する(Issue #8)。
+        if is_excluded_chapter(name):
+            raise AssertionError(
+                f"ch00/ch99(除外対象の章)が_process_chapterに渡されました: book={book}, chapter={name}"
+            )
         need_summary = not self._footprints_repo.summary_exists(book, name)
         need_audio = not self._pdf_repo.has_audio(book, name)
         progress = f"({index}/{total}章目)"

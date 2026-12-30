@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 
 from common.config import FOOTPRINTS_BOOKS_MOUNT, INBOX_BOOK_TEMPLATE, TASKS_DIR
+from models.chapter import is_excluded_chapter
 from models.task_document import TaskDocument
 
 
@@ -59,6 +60,10 @@ class FootprintsRepository:
         return self.raw_summary_path(book, chapter).exists() or self.find_organized_path(book, chapter) is not None
 
     def write_summary_markdown(self, book: str, chapter: str, author: str, body: str) -> Path:
+        # ch00/ch99(前付け・索引奥付)は要約化の対象外。誤って書き込まれることがないよう、
+        # 呼び出し元の判定ミスに関わらずここでも明示的に検査する(Issue #8)。
+        if is_excluded_chapter(chapter):
+            raise AssertionError(f"ch00/ch99(除外対象の章)の要約を書き込もうとしました: book={book}, chapter={chapter}")
         self._books_dir.mkdir(parents=True, exist_ok=True)
         out_path = self.raw_summary_path(book, chapter)
         frontmatter = (
