@@ -31,11 +31,11 @@ graph TD
 | ステージ | 技術 | 状態 |
 |---|---|---|
 | Kindleスクショ取得 | AppleScript(`screencapture`, System Events) | 実装済み(`kindle2jpeg.scpt`、`make screenshot`。保存先は`00_screenshot/<本名>/`) |
-| 章ごとの画像振り分け・PDF化 | Python(`pipeline/chapters_template.py`, `pipeline/build_chapter_pdfs.py`) + コンテナ内処理(`img2pdf`/`pypdf`) | 実装済み(`make pdf`に統合)。図解入門TCPIP(445枚・7章)で欠落・重複なし、画像枚数とPDFページ数の完全一致を確認済み。ページ数検証に成功した場合のみ元画像を削除する安全設計。章ごとの画像振り分けはClaude Codeによる自動検出を試したが精度が低く廃止し、常に人間が手動で仕分ける方式に変更(詳細: [.steering/20261220-pipeline-design/decisions.md](../.steering/20261220-pipeline-design/decisions.md)) |
-| ノートブック作成・ソース追加 | [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py)(非公式) | 実装済み(`pipeline/notebooklm_runner.py`、`make notebook`)。NotebookLMアカウントのトークン/クォータ制限により**1回の実行で1冊だけ**処理する(`pipeline/select_book.py`で対話的に選択)。`ch00`/`ch99`は対象外 |
+| 章ごとの画像振り分け・PDF化 | Python(`cli/template_cli.py`, `cli/build_pdfs_cli.py`、controllers/services/repositories層に分割) + コンテナ内処理(`img2pdf`/`pypdf`) | 実装済み(`make pdf`に統合)。図解入門TCPIP(445枚・7章)で欠落・重複なし、画像枚数とPDFページ数の完全一致を確認済み。ページ数検証に成功した場合のみ元画像を削除する安全設計。章ごとの画像振り分けはClaude Codeによる自動検出を試したが精度が低く廃止し、常に人間が手動で仕分ける方式に変更(詳細: [.steering/20261220-pipeline-design/decisions.md](../.steering/20261220-pipeline-design/decisions.md)) |
+| ノートブック作成・ソース追加 | [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py)(非公式) | 実装済み(`cli/notebook_ingest_cli.py`、`make notebook`)。NotebookLMアカウントのトークン/クォータ制限により**1回の実行で1冊だけ**処理する(`cli/select_book_cli.py`で対話的に選択)。`ch00`/`ch99`は対象外 |
 | 要約生成(カスタムプロンプト) | `notebooklm-py` の `ask --prompt-file --json` | 実装済み。`--json`を付けないと会話継続の案内文(`Continuing conversation...`等)が回答本体に混入するため`--json`で`answer`フィールドのみを取り出す(詳細: [.steering/20261230-notebooklm-ingest-pipeline/blockers.md](../.steering/20261230-notebooklm-ingest-pipeline/blockers.md))。`source add`直後は索引付けが非同期のため、`source wait`で索引完了を待ってから呼び出す |
-| Audio Overview生成(カスタム指示) | `notebooklm-py` の `generate audio` + `--prompt-file` | 実装済み。日本語・カスタム指示で生成(`--wait --timeout`で完了検知) |
-| 要約・AudioLM・TODOの冪等性チェック | `pipeline/notebooklm_runner.py` / `pipeline/footprints_organize.py` | 章ごとに要約(footprints上の生MDまたはorganize-book済みファイル)・Audio(ローカルファイル)の存在を個別に確認し、無いものだけ生成する。クォータ/レート制限を検知した場合は終了コード2で即座に打ち切り、次回実行時に未処理分から再開する |
+| Audio Overview生成(カスタム指示) | `notebooklm-py` の `generate audio` + `--prompt-file` | 実装済み。日本語・カスタム指示で生成(`--no-wait` + `artifact poll`で自前にポーリングし、経過時間をステータスバーに表示) |
+| 要約・AudioLM・TODOの冪等性チェック | `cli/notebook_ingest_cli.py` / `cli/footprints_organize_cli.py` | 章ごとに要約(footprints上の生MDまたはorganize-book済みファイル)・Audio(ローカルファイル)の存在を個別に確認し、無いものだけ生成する。クォータ/レート制限を検知した場合は終了コード2で即座に打ち切り、次回実行時に未処理分から再開する |
 | 要約の整理・保存 | footprintsの`.agents/skills/organize-book`ワークフロー(`organize-books.md`) | 実装済み。`claude -p`でワークフロー本文をヘッドレス実行(SKILL.mdはスラッシュコマンドとして機能しないため使わない。詳細は上記blockers.md) |
 | 「本を読む」タスク作成 | footprintsの`.agents/skills/organize-task`ワークフロー(`organize-tasks.md`) + `inbox-book.md`テンプレート | 実装済み。タスクが既に存在する場合は重複作成しない(`task_already_exists`) |
 | Audio Overviewの保存 | `notebooklm-py` の `download audio <path> --force`(位置引数。`--output`オプションは存在しない) | 実装済み。`01_pdf/<本名>/audio/`に保存し、本のフォルダごと`02_done/`へ移動する際に一緒に移動する。Obsidianとは紐付けない |

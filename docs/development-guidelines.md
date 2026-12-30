@@ -7,24 +7,52 @@
 - 既存コードのスタイルを踏襲する: 変数は`camelCase`、エラーは`try`/`on error`で捕捉し`display dialog`でユーザーに通知する。
 - 既存の引数パース方式(`-b/--book`, `-p/--pages`, `-h/--help`)を変更する場合は、READMEのオプション表も必ず同時に更新する。
 
-### Python (パイプラインスクリプト, 今後追加)
+### Python (`src/`配下、クリーンアーキテクチャ構成)
 
-- 標準ライブラリ + 最小限の依存(`img2pdf`, `notebooklm-py`等)に留める。過度な抽象化(フレームワーク導入など)は避ける。
+2026-12-31のレイヤードアーキテクチャ移行以降、パイプラインスクリプトは単一ファイルの寄せ集め(`pipeline/*.py`)ではなく、`src/`配下に**クリーンアーキテクチャ**(`cli/` → `controllers/` → `services/` → `repositories/`、横断的に`models/`・`common/`)で構成する。本ルールが従来の「過度な抽象化は避ける」方針からの意図的な転換である経緯は[.steering/20261231-pipeline-layered-refactor/design.md](../.steering/20261231-pipeline-layered-refactor/design.md)を参照(`make notebook`が状態・冪等性チェック・クォータ由来の再開を持つ複雑なフローに育ち、重複ロジックの温床になっていたため)。
+
+- **レイヤーの責務**:
+  - `cli/`: `argparse`の定義と`main()`のみ。パースした引数を対応する`controllers/`の1メソッドへそのまま渡し、戻り値(終了コード)を`SystemExit`する。業務ロジックは一切書かない。Makefileの各コマンドと1:1対応する(フェーズ分けではなくコマンド単位でフラットに並べる)。
+  - `controllers/`: `cli/`から渡された引数を受け取り、`services/`を呼び出し、結果(DTO)を元に何を標準出力へ表示するか・どの終了コードを返すかを決める。
+  - `services/`: ビジネスロジック本体。リポジトリをコンストラクタ注入で受け取る(`def __init__(self, repo=None): self._repo = repo or RealRepo()`、DIフレームワークは使わない)。長時間処理(Audio生成の進捗表示等)のリアルタイムなログ出力は、このレイヤーがロガー経由で直接行ってよい(controllerが事後にまとめて表示するのではない)。
+  - `repositories/`: データアクセス・外部プロセス呼び出し(ファイルシステム、`notebooklm`/`claude` CLIのsubprocess、footprintsヴォルト)の境界。
+  - `models/`: DTO(`dataclass`)。どのレイヤーからも参照可。
+- 新しいレイヤー要素が必要な場合(例: 新しい外部システムとの連携)は、既存の4層+DTOのいずれかに当てはめて追加する。レイヤーをまたいだ直接呼び出し(例: `cli/`から`services/`を直接呼ぶ)は行わない。
+- 標準ライブラリ + 最小限の依存(`img2pdf`, `notebooklm-py`, `pypdf`, `pyyaml`等)に留める。
 - CLIスクリプトは`argparse`で引数を定義し、`kindle2jpeg.scpt`と同様に `-h/--help` を提供する。
+- ホスト実行は`python3 -m cli.<name>_cli`(例: `python3 -m cli.status_cli`)、コンテナ内も同様の呼び出し規約に揃える(`pipeline/x.py`のような相対パス実行はしない)。`PYTHONPATH`はMakefile(`export PYTHONPATH := $(PWD)/src`)とDockerfile(`ENV PYTHONPATH=/workspace/src`)の両方で解決する。
+- Python 3.9(ホスト)/3.12(コンテナ)の両対応のため、`X | None`等のPEP 604構文を使うファイルには`from __future__ import annotations`を付ける。
 - Google認証情報・トークンの類は**絶対にリポジトリにコミットしない**(`.gitignore`で除外、認証情報は`~/.notebooklm`等のホームディレクトリ配下に保存)。
+
+## 設定管理(`.env`)
+
+- 環境ごとに変わりうる・チューニングしうる値(`FOOTPRINTS_ROOT`, `AUDIO_TIMEOUT_SECONDS`等)は`src/.env`(Git管理対象外)で管理する。コミット対象のテンプレートは`src/.env.example`。
+- 計算済みパス・プロトコル上の定数(`REPO_ROOT`, `EXIT_OK`等、`__file__`から計算する値やドメイン固定の命名規則)は`.env`に置かず、`common/config.py`にPythonの定数として直接書く。
+- 優先順位: 実際のシェル環境変数 > `.env`の値 > `common/config.py`内のフォールバックデフォルト値。
+- 外部ライブラリ(`python-dotenv`等)は使わず、標準ライブラリのみの素朴な`.env`パーサーで足りる(`KEY=VALUE`形式、`#`コメント・空行は無視)。
+- `FOOTPRINTS_ROOT`は特に、テスト実行時に実際のObsidianヴォルト(ユーザーの実データ)を誤って書き換える事故を防ぐため、環境変数での上書きを必須とする(過去の事故の経緯: [.steering/20261230-notebooklm-ingest-pipeline/decisions.md](../.steering/20261230-notebooklm-ingest-pipeline/decisions.md))。footprintsヴォルトへの書き込みを伴う変更を検証する際は、`FOOTPRINTS_ROOT`をスクラッチ用ヴォルトのコピーに向けてから行い、実ヴォルトでの確認は最後にする。
+
+## テスト方針
+
+- 配置: `src/tests/`(`unit/`と`service/`に分割)。設定はリポジトリルートの`pyproject.toml`(`[tool.pytest.ini_options]`、`testpaths = ["src/tests"]`、`pythonpath = ["src"]`)。実行は`make test`(`python3 -m pytest`)。
+- **ユニットテスト(`unit/`)**: モック不要な純粋関数・クラスを対象にする。特に、実データ(footprintsヴォルト等)を直接書き換えるロジック(`models/task_document.py`の`TaskDocument`/`build_task_draft_text()`等)は、ファイルI/Oを持たない純粋なテキスト操作として切り出し、**実データに触れる前に**ユニットテストで固める(最優先)。
+- **サービス層テスト(`service/`)**: リポジトリをモックし、分岐(冪等性スキップ、エラー伝播、クォータ超過時の打ち切り等)を検証する。
+- **テストしない**: `cli/*.py`(薄すぎるため、`--help`が壊れていないかの手動確認で足りる)、OS/ターミナル固有のUIループ(`select_book_cli.py`のcurses部分)、外部CLIの終了コードをそのまま信頼するだけの箇所。
+- 実データ・実クォータを伴う最終確認(NotebookLM呼び出し、footprints実ヴォルトへの書き込み)は、ユニットテスト→モックテスト→使い捨てデータでの実機確認→実データ、の順で段階的に行う。
 
 ## ログ設計ルール
 
-パイプラインスクリプト(`pipeline/*.py`)は、バグ発生時にAI(Claude Code)が後から原因調査できるよう、標準ライブラリの`logging`でコンソール表示とログファイルを使い分ける。
+パイプラインの各サービス(`src/services/*.py`)は、バグ発生時にAI(Claude Code)が後から原因調査できるよう、標準ライブラリの`logging`(`common/logging_setup.py`の`setup_logging()`)でコンソール表示とログファイルを使い分ける。
 
-- **保存場所**: `src/logs/<本名>/<YYYYMMDD_HHMMSS>.log`(`src/kindle-screenshots/`と同様にGit管理対象外。`.gitignore`参照)。`make notebook`の1回の実行につき1ファイルを生成し、`notebooklm_runner.py`(コンテナ内)・`footprints_organize.py`(ホスト側)の両方が同じファイルに追記する(1回の実行を1つの時系列ログとして追えるようにするため)。
+- **保存場所**: `src/data/logs/<本名>/<YYYYMMDD_HHMMSS>.log`(`src/data/kindle-screenshots/`と同様にGit管理対象外。`.gitignore`参照)。`make notebook`の1回の実行につき1ファイルを生成し、`notebook_ingest_cli`(コンテナ内)・`footprints_organize_cli`(ホスト側)の両方が同じファイルに追記する(1回の実行を1つの時系列ログとして追えるようにするため)。
 - **レベルの使い分け**:
   - `INFO`: 章ごとの進捗(開始・スキップ・完了・失敗)、全体のサマリ。**コンソール + ログファイル**の両方に出す。
   - `DEBUG`: 実行した`notebooklm`/`claude -p`コマンドの内容、終了コード、実行時間、stdout/stderr全文。**ログファイルのみ**(コンソールには出さず、要点だけを見やすくする)。
   - `WARNING`/`ERROR`: クォータ超過・想定外の失敗。コンソール + ログファイルの両方に出す。
-- **フォーマット**(ログファイル): `YYYY-MM-DD HH:MM:SS LEVEL  [スクリプト名] メッセージ`
+- **フォーマット**(ログファイル): `YYYY-MM-DD HH:MM:SS LEVEL  [ロガー名] メッセージ`
+- **進捗の表示**: 長時間ブロックする処理(Audio Overview生成等)は、`common/logging_setup.py`の`StatusLine`で1行を`\r`上書きし、経過時間を表示する(ログファイルには残さない使い捨ての表示)。
 - **ローテーション**: 自動削除・自動ローテーションは行わない(個人利用の小規模ツールのため、溜まってきたら手動で削除する運用)。
-- 新しいパイプラインスクリプトを追加する際は、`print()`で直接標準出力に書くのではなく、上記の`logging`設定(`setup_logging(log_file)`のような初期化関数)を踏襲すること。
+- 新しいサービスを追加する際は、`print()`で直接標準出力に書くのではなく、`setup_logging(name, log_file)`を踏襲すること。
 
 ## 命名規則
 

@@ -8,6 +8,11 @@ FOOTPRINTS_DIR := $(HOME)/projects/footprints
 # ホスト実行(python3 -m cli.X)はこれで解決し、コンテナ側はDockerfileのENV PYTHONPATHで解決する。
 export PYTHONPATH := $(PWD)/src
 
+# --- テスト(ユニット・サービス層。pyproject.tomlのtestpaths=src/testsを参照) ---
+.PHONY: test
+test:
+	python3 -m pytest
+
 .PHONY: screenshot
 screenshot:
 	osascript "$(script)" -b "$(b)" -p "$(p)"

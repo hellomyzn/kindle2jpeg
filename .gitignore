@@ -11,24 +11,13 @@ __pycache__/
 *.pyc
 
 # Kindleスクリーンショット・章PDF・生成物(個人データ、Git管理対象外)
-# クリーンアーキテクチャ移行(2026-12-31〜)でsrc/data/kindle-screenshots/へ実体を移動し、
-# 旧パスsrc/kindle-screenshots/は移行期間中の橋渡し用シンボリックリンクとして残している
-# (.steering/20261231-pipeline-layered-refactor/参照、全スクリプト移行後に削除予定)。
-# シンボリックリンク自体は末尾スラッシュだと無視されない(gitのディレクトリ専用パターンは
-# symlinkにマッチしない)ため、スラッシュなしでも明示的に除外する。
-src/kindle-screenshots/
-src/kindle-screenshots
 src/data/kindle-screenshots/
 
 # パイプライン実行ログ(make notebook等。詳細はdocs/development-guidelines.md参照)
-src/logs/
 src/data/logs/
 
 # .envは個人の設定値(FOOTPRINTS_ROOT等)を含むため対象外。.env.exampleはコミットする。
 src/.env
-
-# pipeline/prompts/は移行期間中、src/data/prompts/への橋渡し用シンボリックリンク。
-pipeline/prompts
 
 # macOS
 .DS_Store
