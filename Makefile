@@ -96,7 +96,7 @@ status: build
 # 1冊だけ選ばせる(book=本の名前 で指定してスキップすることも可能)。
 # 3段階構成:
 #   1. (book=省略時) select_book_cli.py で01_pdf/配下から処理する本を1冊選ぶ。
-#   2. コンテナ内で notebooklm_runner.py --book "<本名>" を実行し、
+#   2. コンテナ内で cli.notebook_ingest_cli --book "<本名>" を実行し、
 #      章ごとに「要約は既にあるか」「Audioは既にあるか」を確認したうえで
 #      無いものだけノートブック作成・要約生成・Audio Overview生成・ダウンロードを行う。
 #      要約の生MDは footprints の 020.reference/books/ へ書き込みマウント経由で
@@ -111,8 +111,8 @@ status: build
 #      --max-budget-usd で支出上限を設ける(make chaptersの暴走の反省を踏襲)。
 # ログ: コンソールには進捗(章の開始・スキップ・完了・失敗)のみを表示し、
 # 実行した notebooklm/claude -p コマンドの詳細・stdout/stderr全文は
-# src/logs/<本名>/<タイムスタンプ>.log にのみ記録する(ルールはdocs/development-guidelines.md参照)。
-# notebooklm_runner.py・footprints_organize.pyの両方が同じログファイルに追記する。
+# src/data/logs/<本名>/<タイムスタンプ>.log にのみ記録する(ルールはdocs/development-guidelines.md参照)。
+# cli.notebook_ingest_cli・footprints_organize.pyの両方が同じログファイルに追記する。
 .PHONY: notebook
 notebook: build
 	mkdir -p $(NOTEBOOKLM_HOST_HOME)
@@ -122,8 +122,8 @@ notebook: build
 		book=$$(python3 -m cli.select_book_cli) || exit 1; \
 	fi; \
 	echo "=== $$book を処理します ==="; \
-	mkdir -p "src/logs/$$book"; \
-	log_file="src/logs/$$book/$$(date +%Y%m%d_%H%M%S).log"; \
+	mkdir -p "src/data/logs/$$book"; \
+	log_file="src/data/logs/$$book/$$(date +%Y%m%d_%H%M%S).log"; \
 	echo "(詳細ログ: $$log_file)"; \
 	python3 pipeline/footprints_organize.py --book "$$book" --budget $(organize_budget) --log-file "$$log_file" --ensure-task || exit 1; \
 	docker run --rm \
@@ -132,7 +132,7 @@ notebook: build
 		-v $(NOTEBOOKLM_HOST_HOME):/root/.notebooklm \
 		-w /workspace \
 		$(IMAGE_NAME) \
-		python3 pipeline/notebooklm_runner.py ingest --book "$$book" --log-file "/workspace/$$log_file"; \
+		python3 -m cli.notebook_ingest_cli ingest --book "$$book" --log-file "/workspace/$$log_file"; \
 	status=$$?; \
 	if [ $$status -eq 2 ]; then \
 		echo "NOTE: クォータ/レート制限に達したため中断しました。しばらく待ってから再度 make notebook book=\"$$book\" を実行すると、完了済みの分はスキップして再開します。"; \

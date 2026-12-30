@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from common.config import PDF_ROOT
+from models.chapter import Chapter, is_excluded_chapter, parse_chapter_name
 
 
 class PdfRepository:
@@ -20,6 +21,28 @@ class PdfRepository:
         if not PDF_ROOT.is_dir():
             return []
         return sorted(d.name for d in PDF_ROOT.iterdir() if d.is_dir())
+
+    def list_chapters(self, book: str) -> list[Chapter]:
+        book_dir = self.book_dir(book)
+        if not book_dir.is_dir():
+            return []
+        return [
+            Chapter(name=parse_chapter_name(p, book), pdf_path=p)
+            for p in sorted(book_dir.glob("*.pdf"))
+        ]
+
+    def target_chapters(self, book: str) -> list[Chapter]:
+        return [c for c in self.list_chapters(book) if not is_excluded_chapter(c.name)]
+
+    def ch00_path(self, book: str) -> Path | None:
+        path = self.book_dir(book) / f"{book}_ch00.pdf"
+        return path if path.is_file() else None
+
+    def audio_path(self, book: str, chapter: str) -> Path:
+        return self.book_dir(book) / "audio" / f"{book}_{chapter}_audio.m4a"
+
+    def has_audio(self, book: str, chapter: str) -> bool:
+        return self.audio_path(book, chapter).is_file()
 
     def chapter_pdf_path(self, book: str, chapter_name: str) -> Path:
         return self.book_dir(book) / f"{book}_{chapter_name}.pdf"
