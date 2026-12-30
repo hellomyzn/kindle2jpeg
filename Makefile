@@ -64,29 +64,17 @@ template:
 
 pdf: build
 	@if [ -z "$(book)" ]; then \
-		for d in src/kindle-screenshots/00_screenshot/*/; do \
+		for d in src/data/kindle-screenshots/00_screenshot/*/; do \
 			b=$$(basename "$$d"); \
 			echo "=== $$b ==="; \
 			$(MAKE) pdf book="$$b" || exit 1; \
 		done; \
 	else \
-		if [ ! -d "src/kindle-screenshots/00_screenshot/$(book)" ]; then \
-			if [ -d "src/kindle-screenshots/01_pdf/$(book)" ] || [ -d "src/kindle-screenshots/02_done/$(book)" ]; then \
-				echo "ERROR: '$(book)' は既に 01_pdf/ または 02_done/ に処理済みです。00_screenshot/ には存在しません。"; \
-			else \
-				echo "ERROR: 00_screenshot/$(book)/ が見つかりません。本の名前(book=)を確認してください。"; \
-			fi; \
-			exit 1; \
-		fi; \
-		if [ ! -d "src/kindle-screenshots/00_screenshot/$(book)/00_pending" ]; then \
-			echo "ERROR: '$(book)' はまだテンプレートが作成されていません。先に 'make template book=\"$(book)\"' を実行してください。"; \
-			exit 1; \
-		fi; \
 		docker run --rm \
 			-v $(PWD):/workspace \
 			-w /workspace \
 			$(IMAGE_NAME) \
-			python3 pipeline/build_chapter_pdfs.py --book "$(book)"; \
+			python3 -m cli.build_pdfs_cli --book "$(book)"; \
 	fi
 
 # --- 現在の状態を表示(00_screenshot / 01_pdf / footprintsのinbox/book TODO・要約済み・Audio化済み) ---
