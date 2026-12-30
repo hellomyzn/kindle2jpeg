@@ -91,10 +91,15 @@ status: build
 #      要約の生MDは footprints の 020.reference/books/ へ書き込みマウント経由で
 #      直接ドロップする。クォータ/レート制限を検知した場合は終了コード2で打ち切り、
 #      次回実行時に未処理分から再開できるようにする。
-#   3. 終了コードが0(全章完了)の場合のみ、ホスト側(コンテナの外)で
-#      cli.footprints_organize_cli --book "<本名>" を実行し、organize-book/organize-task
-#      スキルをヘッドレスのclaude CLIで呼び出してタグ付け・リネーム・
-#      「本を読む」タスク作成(既存なら作成をスキップ)・02_done/への移動まで行う。
+#   3. 終了コードが0(全章完了)または2(クォータ制限で中断)の場合、ホスト側
+#      (コンテナの外)で cli.footprints_organize_cli --book "<本名>" を実行し、
+#      organize-book/organize-taskスキルをヘッドレスのclaude CLIで呼び出して
+#      タグ付け・リネーム・「本を読む」タスク作成(既存なら作成をスキップ)を行う。
+#      02_done/への移動は全章完了時のみ行われる(footprints_organize_service.py側の
+#      判定)ため、クォータ制限時は完了済みの章だけ整理し、本のフォルダは01_pdf/に
+#      残る(Issue #7: 以前はexit 0で早期終了しており、完了済み章が未整理のまま
+#      放置される不具合があった)。終了コードがそれ以外(1等、本当のエラー)の
+#      場合はfootprints_organize_cliを呼ばずに打ち切る。
 #      organize-book/organize-taskはBashでPythonスクリプトを実行するためAllow
 #      するが、暴走対策としてTask/Agent(サブエージェント起動)は禁止し、
 #      --max-budget-usd で支出上限を設ける(make chaptersの暴走の反省を踏襲)。
@@ -118,8 +123,7 @@ notebook: build
 	docker compose run --rm app python3 -m cli.notebook_ingest_cli ingest --book "$$book" --log-file "/workspace/$$log_file"; \
 	status=$$?; \
 	if [ $$status -eq 2 ]; then \
-		echo "NOTE: クォータ/レート制限に達したため中断しました。しばらく待ってから再度 make notebook book=\"$$book\" を実行すると、完了済みの分はスキップして再開します。"; \
-		exit 0; \
+		echo "NOTE: クォータ/レート制限に達したため中断しました。完了済みの章だけfootprints側を整理します。しばらく待ってから再度 make notebook book=\"$$book\" を実行すると、未処理分から再開します。"; \
 	elif [ $$status -ne 0 ]; then \
 		exit $$status; \
 	fi; \
