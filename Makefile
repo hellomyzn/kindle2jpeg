@@ -1,6 +1,7 @@
 script?=kindle2jpeg.scpt
 b?=Untitled Bookname
 p?=0
+organize_budget?=2
 FOOTPRINTS_DIR := $(HOME)/projects/footprints
 
 .PHONY: screenshot
@@ -103,3 +104,47 @@ status: build
 		-w /workspace \
 		$(IMAGE_NAME) \
 		python3 pipeline/status.py
+
+# --- フェーズ2: 01_pdf/配下の章PDFをNotebookLMに投入し、要約・Audio Overviewを生成する ---
+# NotebookLMアカウントにはトークン/クォータ制限があり、バルク処理では最後まで
+# 完走できないため、book= を省略した場合は pipeline/select_book.py で対話的に
+# 1冊だけ選ばせる(book=本の名前 で指定してスキップすることも可能)。
+# 3段階構成:
+#   1. (book=省略時) select_book.py で01_pdf/配下から処理する本を1冊選ぶ。
+#   2. コンテナ内で notebooklm_runner.py --book "<本名>" を実行し、
+#      章ごとに「要約は既にあるか」「Audioは既にあるか」を確認したうえで
+#      無いものだけノートブック作成・要約生成・Audio Overview生成・ダウンロードを行う。
+#      要約の生MDは footprints の 020.reference/books/ へ書き込みマウント経由で
+#      直接ドロップする。クォータ/レート制限を検知した場合は終了コード2で打ち切り、
+#      次回実行時に未処理分から再開できるようにする。
+#   3. 終了コードが0(全章完了)の場合のみ、ホスト側(コンテナの外)で
+#      footprints_organize.py --book "<本名>" を実行し、organize-book/organize-task
+#      スキルをヘッドレスのclaude CLIで呼び出してタグ付け・リネーム・
+#      「本を読む」タスク作成(既存なら作成をスキップ)・02_done/への移動まで行う。
+#      organize-book/organize-taskはBashでPythonスクリプトを実行するためAllow
+#      するが、暴走対策としてTask/Agent(サブエージェント起動)は禁止し、
+#      --max-budget-usd で支出上限を設ける(make chaptersの暴走の反省を踏襲)。
+.PHONY: notebook
+notebook: build
+	mkdir -p $(NOTEBOOKLM_HOST_HOME)
+	mkdir -p $(FOOTPRINTS_DIR)/obsidian/020.reference/books
+	@book="$(book)"; \
+	if [ -z "$$book" ]; then \
+		book=$$(python3 pipeline/select_book.py) || exit 1; \
+	fi; \
+	echo "=== $$book を処理します ==="; \
+	docker run --rm \
+		-v $(PWD):/workspace \
+		-v $(FOOTPRINTS_DIR)/obsidian/020.reference/books:/footprints-books \
+		-v $(NOTEBOOKLM_HOST_HOME):/root/.notebooklm \
+		-w /workspace \
+		$(IMAGE_NAME) \
+		python3 pipeline/notebooklm_runner.py ingest --book "$$book"; \
+	status=$$?; \
+	if [ $$status -eq 2 ]; then \
+		echo "NOTE: クォータ/レート制限に達したため中断しました。しばらく待ってから再度 make notebook book=\"$$book\" を実行すると、完了済みの分はスキップして再開します。"; \
+		exit 0; \
+	elif [ $$status -ne 0 ]; then \
+		exit $$status; \
+	fi; \
+	python3 pipeline/footprints_organize.py --book "$$book" --budget $(organize_budget)
