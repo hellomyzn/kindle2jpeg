@@ -28,9 +28,10 @@ annotations`でPEP 604の`X | None`型注釈を遅延評価させる(notebooklm_
 from __future__ import annotations
 
 import argparse
+import logging
 import re
 import subprocess
-import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -50,8 +51,33 @@ CLAUDE_ALLOWED_TOOLS = "Read,Write,Edit,Bash,Glob"
 CLAUDE_DISALLOWED_TOOLS = "Task,Agent"
 
 
-def log(msg: str) -> None:
-    print(msg, flush=True)
+logger = logging.getLogger("footprints_organize")
+
+
+def setup_logging(log_file: Path | None) -> None:
+    """コンソールには進捗(INFO)のみ、ログファイルにはclaude -pの全出力(DEBUG)まで出す。
+
+    notebooklm_runner.pyと同じログファイルに追記する(1回のmake notebook実行を
+    1つの時系列ログとして追えるようにするため)。ログ設計のルールは
+    docs/development-guidelines.mdを参照。
+    """
+    logger.setLevel(logging.DEBUG)
+    logger.propagate = False
+
+    console = logging.StreamHandler()
+    console.setLevel(logging.INFO)
+    console.setFormatter(logging.Formatter("%(message)s"))
+    logger.addHandler(console)
+
+    if log_file is not None:
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = logging.FileHandler(log_file, encoding="utf-8")
+        file_handler.setLevel(logging.DEBUG)
+        file_handler.setFormatter(logging.Formatter(
+            "%(asctime)s %(levelname)-5s [footprints_organize] %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        ))
+        logger.addHandler(file_handler)
 
 
 def chapter_name(pdf_path: Path, book: str) -> str:
@@ -135,12 +161,27 @@ def _block_end(lines: list[str], start_idx: int) -> int:
     return i
 
 
-def update_task_chapters(task_path: Path, chapters: list[str], summary_paths: dict[str, Path]) -> bool:
-    """既存のタスクファイルに、まだ載っていない章を「聞く」「要約を読む」へ追記する。
+def _chapter_present(chapter: str, block_text: str) -> bool:
+    """「聞く」「要約を読む」ブロック内に、素のまま(プレースホルダ)またはリンク化済みで
+    その章が既に存在するか。"""
+    if re.search(rf"(?<![\w-]){re.escape(chapter)}(?![\w-])", block_text):
+        return True
+    return f"-{chapter}]" in block_text or f"_{chapter}]" in block_text
 
-    章を1つずつ(ch01→ch02→...)処理していく運用のため、タスク作成時点ではまだ
-    存在しなかった章が後から完了することがある。`find_task_path`で既存タスクが
-    見つかった場合は再作成せず、不足分の章だけをチェックリストに追記する。
+
+def update_task_chapters(
+    task_path: Path, done_chapters: list[str], all_chapters: list[str], summary_paths: dict[str, Path],
+) -> bool:
+    """既存のタスクファイルを、その時点までに分かっている情報で更新する。
+
+    - 「聞く」: all_chaptersのうちまだ載っていない章を素のまま追記する
+      (`make notebook`開始時に全章分のプレースホルダを作成済みのため、通常は追記不要)。
+    - 「要約を読む」: 要約が整理済み(summary_pathsにある)章について、素のプレースホルダ
+      (`- [ ] chNN`)を実際のリンクへ書き換える。まだ無い章があれば素のまま追記する。
+    - 全章(all_chapters)の要約・Audioが完了済み(done_chapters)の場合、
+      「要約する」「Audio化」をチェック済みにする。
+
+    章を1つずつ(ch01→ch02→...)処理していく運用のため、全章完了前でも都度呼び出される。
     """
     text = task_path.read_text(encoding="utf-8")
     lines = text.split("\n")
@@ -150,10 +191,7 @@ def update_task_chapters(task_path: Path, chapters: list[str], summary_paths: di
         if line.strip() == "- [ ] 聞く":
             end = _block_end(lines, i)
             block_text = "\n".join(lines[i + 1:end])
-            missing = [
-                c for c in chapters
-                if not re.search(rf"(?<![\w-]){re.escape(c)}(?![\w-])", block_text)
-            ]
+            missing = [c for c in all_chapters if not _chapter_present(c, block_text)]
             if missing:
                 lines[end:end] = [f"\t- [ ] {c}" for c in missing]
                 changed = True
@@ -162,16 +200,33 @@ def update_task_chapters(task_path: Path, chapters: list[str], summary_paths: di
     for i, line in enumerate(lines):
         if line.strip() == "- [ ] 要約を読む":
             end = _block_end(lines, i)
+            # 既存のプレースホルダ行(素の章名)を、要約が整理済みならリンクへ書き換える。
+            for j in range(i + 1, end):
+                m = re.match(r"^\t- \[([ x])\] (\S+)$", lines[j])
+                if m and m.group(2) in summary_paths:
+                    path = summary_paths[m.group(2)]
+                    lines[j] = f"\t- [{m.group(1)}] [{path.stem}]({path.relative_to(FOOTPRINTS_ROOT).as_posix()})"
+                    changed = True
             block_text = "\n".join(lines[i + 1:end])
-            new_lines = [
-                f"\t- [ ] [{summary_paths[c].stem}]({summary_paths[c].relative_to(FOOTPRINTS_ROOT).as_posix()})"
-                for c in chapters
-                if c in summary_paths and f"-{c}]" not in block_text and f"_{c}]" not in block_text
-            ]
-            if new_lines:
-                lines[end:end] = new_lines
+            missing_lines = []
+            for c in all_chapters:
+                if _chapter_present(c, block_text):
+                    continue
+                if c in summary_paths:
+                    path = summary_paths[c]
+                    missing_lines.append(f"\t- [ ] [{path.stem}]({path.relative_to(FOOTPRINTS_ROOT).as_posix()})")
+                else:
+                    missing_lines.append(f"\t- [ ] {c}")
+            if missing_lines:
+                lines[end:end] = missing_lines
                 changed = True
             break
+
+    if set(done_chapters) >= set(all_chapters):
+        for i, line in enumerate(lines):
+            if line.strip() in ("- [ ] 要約する", "- [ ] Audio化"):
+                lines[i] = line.replace("- [ ]", "- [x]")
+                changed = True
 
     if changed:
         task_path.write_text("\n".join(lines), encoding="utf-8")
@@ -187,22 +242,37 @@ def run_claude_workflow(intro: str, workflow_path: Path, budget: float) -> bool:
         "--max-budget-usd", str(budget),
         "--verbose",
     ]
-    log(f"  $ claude -p \"<{workflow_path.name}>\" --max-budget-usd {budget}")
+    logger.debug("$ claude -p \"<%s>\" --max-budget-usd %s", workflow_path.name, budget)
+    start = time.monotonic()
     result = subprocess.run(cmd, cwd=FOOTPRINTS_ROOT, capture_output=True, text=True)
+    duration = time.monotonic() - start
+    logger.debug(
+        "  exit=%d (%.1fs) stdout=%s stderr=%s",
+        result.returncode, duration, result.stdout.strip(), result.stderr.strip(),
+    )
     if result.returncode != 0:
-        log(f"  FAILED: {result.stderr.strip()[:1000]}")
+        logger.warning("  FAILED: %s", result.stderr.strip()[:1000])
         return False
     return True
 
 
-def build_task_draft(book: str, chapters: list[str], summary_paths: dict[str, Path]) -> str:
+def build_task_draft(book: str, all_chapters: list[str], summary_paths: dict[str, Path]) -> str:
+    """「本を読む」タスクの下書きを作る。
+
+    `make notebook`開始時点(どの章もまだ処理していない状態)でも呼べるよう、
+    `summary_paths`に無い章は素のプレースホルダ(`- [ ] chNN`)のまま出す
+    (後で`update_task_chapters`がリンクへ書き換える)。PDF化はこの時点で
+    既に完了している(01_pdf/に章PDFが揃っているからこそ処理対象になる)ため
+    チェック済みにするが、要約する/Audio化はこれから行うのでチェックしない。
+    """
     template_fm = INBOX_BOOK_TEMPLATE.read_text(encoding="utf-8")
     frontmatter = template_fm.split("# ", 1)[0]  # テンプレートのfrontmatter部分のみ流用
     frontmatter = frontmatter.replace("created_at:\n", f"created_at: {date.today().isoformat()}\n", 1)
-    listen_items = "\n".join(f"\t- [ ] {c}" for c in chapters)
+    listen_items = "\n".join(f"\t- [ ] {c}" for c in all_chapters)
     read_items = "\n".join(
         f"\t- [ ] [{summary_paths[c].stem}]({summary_paths[c].relative_to(FOOTPRINTS_ROOT).as_posix()})"
-        for c in chapters
+        if c in summary_paths else f"\t- [ ] {c}"
+        for c in all_chapters
     )
     return (
         frontmatter
@@ -212,8 +282,8 @@ def build_task_draft(book: str, chapters: list[str], summary_paths: dict[str, Pa
         + f"「{book}」を読む\n\n\n"
         + "## Acceptance Criteria\n\n"
         + "- [x] PDF化\n"
-        + "- [x] Audio化\n"
-        + "- [x] 要約する\n"
+        + "- [ ] Audio化\n"
+        + "- [ ] 要約する\n"
         + "- [ ] 聞く\n"
         + listen_items + "\n"
         + "- [ ] 要約を読む\n"
@@ -254,44 +324,81 @@ def move_to_done(book_dir: Path) -> None:
             f.unlink()
         sources_dir.rmdir()
 
-    log(f"  {book_dir.name}: 02_done/{book_dir.name}/(pdf/・audio/に整理) へ移動しました")
+    logger.info(f"  {book_dir.name}: 02_done/{book_dir.name}/(pdf/・audio/に整理) へ移動しました")
+
+
+def ensure_task_created(book: str, chapters: list[str], budget: float) -> int:
+    """`make notebook`開始時点(処理前)に「本を読む」タスクを先に作る。
+
+    まだどの章も処理していない状態でも、全章分のプレースホルダ(素の章名)付きで
+    タスクを先に作ることで、ユーザーが処理開始時点からTODOリストで進捗を追えるようにする
+    (ユーザー要望: 「まずTODOを作ってから要約・Audio化してほしい」)。
+    既にタスクがあれば何もしない(冪等)。
+    """
+    if find_task_path(book) is not None:
+        logger.info(f"NOTE: 「{book}」を読むタスクは既に存在します(作成をスキップ)")
+        return 0
+
+    draft_path = TASKS_DIR / f"{book}_task_raw.md"
+    draft_path.write_text(build_task_draft(book, chapters, {}), encoding="utf-8")
+
+    logger.info("=== organize-task(タスクの先行作成) ===")
+    ok = run_claude_workflow(
+        "以下のワークフローに従って、070.inbox/075.tasksディレクトリの未整理ファイルを整理してください。",
+        ORGANIZE_TASKS_WORKFLOW,
+        budget,
+    )
+    if not ok:
+        logger.warning("ERROR: organize-taskの実行に失敗しました。")
+        return 1
+    return 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="footprints連携(organize-book/organize-task呼び出し・02_done移動)")
     parser.add_argument("--book", required=True, help="対象の本の名前(01_pdf/配下のフォルダ名)")
     parser.add_argument("--budget", type=float, default=2.0, help="claude -p 1回あたりの--max-budget-usd")
+    parser.add_argument("--log-file", type=Path, default=None, help="詳細ログの出力先(省略時はコンソールのみ)")
+    parser.add_argument(
+        "--ensure-task", action="store_true",
+        help="処理を始める前に「本を読む」タスクだけを先に作る(無ければ作成、あれば何もしない)",
+    )
     args = parser.parse_args()
     book = args.book
 
+    setup_logging(args.log_file)
+
     book_dir = PDF_ROOT / book
     if not book_dir.is_dir():
-        log(f"ERROR: {book_dir} が見つかりません。")
+        logger.warning(f"ERROR: {book_dir} が見つかりません。")
         return 1
 
     chapters = target_chapters(book_dir)
     if not chapters:
-        log("NOTE: 対象章なし(ch00/ch99のみ、またはPDFなし)")
+        logger.info("NOTE: 対象章なし(ch00/ch99のみ、またはPDFなし)")
         return 0
+
+    if args.ensure_task:
+        return ensure_task_created(book, chapters, args.budget)
 
     done_chapters = [c for c in chapters if summary_exists(book, c) and audio_output_path(book, c).exists()]
     if not done_chapters:
-        log("NOTE: 要約・Audioがそろっている章がまだありません。make notebookを実行してください。")
+        logger.info("NOTE: 要約・Audioがそろっている章がまだありません。make notebookを実行してください。")
         return 0
 
     has_unorganized = any(raw_summary_path(book, c).exists() for c in done_chapters)
     if has_unorganized:
-        log("=== organize-book ===")
+        logger.info("=== organize-book ===")
         ok = run_claude_workflow(
             "以下のワークフローに従って、020.reference/booksディレクトリの未整理ファイルを整理してください。",
             ORGANIZE_BOOKS_WORKFLOW,
             args.budget,
         )
         if not ok:
-            log("ERROR: organize-bookの実行に失敗しました。処理を中断します。")
+            logger.warning("ERROR: organize-bookの実行に失敗しました。処理を中断します。")
             return 1
     else:
-        log("=== organize-book === 整理対象の生MDがありません(スキップ)")
+        logger.info("=== organize-book === 整理対象の生MDがありません(スキップ)")
 
     # 完了済みの章だけを対象にする(未完了の章はまだorganize-book後の最終パスを
     # 特定できないため)。本1冊をクォータ制限をまたいで複数回に分けて処理する運用の
@@ -300,39 +407,40 @@ def main() -> int:
     for c in done_chapters:
         path = find_organized_path(book, c)
         if path is None:
-            log(f"ERROR: organize-book後も{c}の最終パスが特定できません。処理を中断します。")
+            logger.warning(f"ERROR: organize-book後も{c}の最終パスが特定できません。処理を中断します。")
             return 1
         summary_paths[c] = path
 
     existing_task_path = find_task_path(book)
     if existing_task_path is not None:
-        # タスク作成後に完了した章が「聞く」「要約を読む」に反映されていないことが
-        # あるため、再作成はせず不足分だけ追記する。
-        if update_task_chapters(existing_task_path, done_chapters, summary_paths):
-            log(f"NOTE: 「{book}」を読むタスクに新しい章を追記しました({existing_task_path.relative_to(FOOTPRINTS_ROOT)})")
+        # 通常は`--ensure-task`で先に作成済み。プレースホルダのリンク化・
+        # 「要約する」「Audio化」のチェックなど、不足分だけを更新する。
+        if update_task_chapters(existing_task_path, done_chapters, chapters, summary_paths):
+            logger.info(f"NOTE: 「{book}」を読むタスクを更新しました({existing_task_path.relative_to(FOOTPRINTS_ROOT)})")
         else:
-            log(f"NOTE: 「{book}」を読むタスクは既に最新です(更新なし)")
+            logger.info(f"NOTE: 「{book}」を読むタスクは既に最新です(更新なし)")
     else:
+        # `--ensure-task`が実行されていない場合のフォールバック。
         draft_path = TASKS_DIR / f"{book}_task_raw.md"
-        draft_path.write_text(build_task_draft(book, done_chapters, summary_paths), encoding="utf-8")
+        draft_path.write_text(build_task_draft(book, chapters, summary_paths), encoding="utf-8")
 
-        log("=== organize-task ===")
+        logger.info("=== organize-task ===")
         ok = run_claude_workflow(
             "以下のワークフローに従って、070.inbox/075.tasksディレクトリの未整理ファイルを整理してください。",
             ORGANIZE_TASKS_WORKFLOW,
             args.budget,
         )
         if not ok:
-            log("ERROR: organize-taskの実行に失敗しました。本のフォルダ移動はスキップします。")
+            logger.warning("ERROR: organize-taskの実行に失敗しました。本のフォルダ移動はスキップします。")
             return 1
 
     if len(done_chapters) < len(chapters):
         remaining = [c for c in chapters if c not in done_chapters]
-        log(f"NOTE: まだ要約・Audioがそろっていない章があります({remaining})。")
-        log("再度 make notebook を実行して続行してください(02_done/への移動は全章完了後)。")
+        logger.info(f"NOTE: まだ要約・Audioがそろっていない章があります({remaining})。")
+        logger.info("再度 make notebook を実行して続行してください(02_done/への移動は全章完了後)。")
         return 0
 
-    log("=== 02_done/への移動 ===")
+    logger.info("=== 02_done/への移動 ===")
     move_to_done(book_dir)
     return 0
 
