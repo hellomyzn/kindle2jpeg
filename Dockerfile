@@ -9,6 +9,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV EDITOR=vim
 ENV VISUAL=vim
 ENV NOTEBOOKLM_HOME=/root/.notebooklm
+# src/配下のcommon/cli/controllers/services/repositories/modelsをトップレベル
+# パッケージとしてimportできるようにする(クリーンアーキテクチャ移行、2026-12-31〜)。
+ENV PYTHONPATH=/workspace/src
 
 WORKDIR /workspace
 
