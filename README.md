@@ -1,148 +1,99 @@
-# Kindle Screenshot Automation Script
+# kindle2jpeg
+
 > 重要
 > 本ツールおよび本READMEは、個人的な利用（非営利・非商用）にのみ使用可能です。
 > 研究・学習・私的利用の範囲でお使いください。
 > コピーや改変を行って使用する場合も、個人での活動に限ります。 組織/企業/団体での利用、商用利用、配布・再配布は行わないでください。
 
-このAppleScriptは、macOS上で**Kindleアプリの指定範囲を自動でスクリーンショット**するためのツールです。本の名前（フォルダ名）とページ数を指定するだけで、ページ送りから保存まで自動で行います。
+Kindle本を読んで、スクリーンショット撮影 → 章ごとのPDF化 → NotebookLMへの取り込み → 要約・Audio Overview生成、までを自動化する個人用パイプラインです。
 
-このスクショを章ごとのPDFに整理し、NotebookLMで要約・Audio Overviewを生成するまでの一連の流れは、初めて触る人向けに [docs/workflow.md](docs/workflow.md) にまとめています。技術的な構成・選定は [docs/architecture.md](docs/architecture.md)、設計の詳細・決定の経緯は [.steering/20261220-pipeline-design/design.md](.steering/20261220-pipeline-design/design.md) を参照してください。
+詳細なフロー図は [docs/workflow.md](docs/workflow.md)、技術構成は [docs/architecture.md](docs/architecture.md) を参照してください。
 
 ---
 
-## 📦 概要
+## 🚀 使い方(クイックスタート)
 
-Kindleアプリをアクティブにして、指定範囲を連続キャプチャします。各ページは自動的に進み、指定フォルダ内に保存されます。
+```bash
+# 1. Kindleアプリのスクリーンショットを撮る
+make screenshot b="本の名前" p=撮影するページ数
 
-スクリーンショットは macOS 標準コマンド `screencapture` を使用します。
+# 2. 章分けの雛形(ch00〜ch10・ch99のフォルダ)を作成
+make template book="本の名前"
+
+# 3. 00_screenshot/本の名前/00_pending/ 配下で、画像を見ながら章ごとのフォルダへ手動で仕分ける
+#    (仕分け終わったフォルダは 01_approved/ へ手動で移動)
+
+# 4. 仕分け済みの画像を章PDF化する
+make pdf book="本の名前"
+
+# 5. NotebookLMで要約・Audio Overviewを生成する(book=を省略すると未処理の本から対話的に選べる)
+make notebook
+
+# いつでも現在の進捗(各ステージの本の数、要約・Audio化の状況)を確認できる
+make status
+```
 
 ---
 
 ## ⚙️ 前提条件
 
-* macOS（推奨: macOS Monterey 以降）
+* macOS(推奨: macOS Monterey 以降)
 * Kindle アプリがインストール済みであること
 * システム環境設定 > セキュリティとプライバシー > アクセシビリティ において、
   「スクリプトエディタ」または「osascript」にアクセス許可を付与
+* `make notebook` を使う場合は Docker Desktop(`docker compose`)が必要
 
 ---
 
-## 🧩 スクリプトの配置
+## 📸 スクリーンショットのオプション
 
-1. 下記のファイル名で保存します：
-
-   ```bash
-   kindle2jpeg.scpt
-   ```
-
-2. 保存場所は任意ですが、例として `~/scripts/kindle2jpeg.scpt` とします。
-
-3. 実行権限は不要です。`osascript` コマンドで直接実行できます。
-
----
-
-## 🚀 使い方
-
-```bash
-osascript src/scpt/kindle2jpeg.scpt [options]
-```
-
-### オプション一覧
+`make screenshot` は内部で `src/scpt/kindle2jpeg.scpt` を実行します。`osascript src/scpt/kindle2jpeg.scpt [options]` で直接実行することも可能です。
 
 | オプション           | 説明                   | 例                    |
 | --------------- | -------------------- | -------------------- |
-| `-b`, `--book`  | 本の名前（フォルダ名・ファイル名に使用） | `--book "Deep Work"` |
+| `-b`, `--book`  | 本の名前(フォルダ名・ファイル名に使用) | `--book "Deep Work"` |
 | `-p`, `--pages` | 撮影するページ数             | `--pages 25`         |
 | `-h`, `--help`  | 使い方を表示               | `-h`                 |
 
-### 例
+引数を省略した場合は `Untitled Bookname` / 0ページで動作します。
 
-```bash
-osascript src/scpt/kindle2jpeg.scpt -b "Atomic Habits" -p 20
-```
-
-➡ `<リポジトリ>/src/python/data/kindle-screenshots/00_screenshot/Atomic Habits/` に以下のように保存：
-
-```
-Atomic Habits_Page1.jpg
-Atomic Habits_Page2.jpg
-...
-Atomic Habits_Page20.jpg
-```
-
-引数を省略した場合：
-
-```bash
-osascript src/scpt/kindle2jpeg.scpt
-```
-
-デフォルト設定で動作します。
-
-* Book Name: `Untitled Bookname`
-* Pages: `0`
-
-
-### 例 (Makefile)
-Makefileからも実行可能です。
-```bash
-make screenshot b="Book Title" p=100
-```
+➡ `src/python/data/kindle-screenshots/00_screenshot/<本の名前>/<本の名前>_Page<N>.jpg` として保存されます。
 
 ---
 
-## 🪟 設定パラメータ（`.env`で上書き可能）
+## 🪟 設定(`.env`で上書き可能)
 
-保存先パス・ウィンドウ位置/サイズなどは、リポジトリ直下の`.env`（Git管理対象外、`.env.example`をコピーして作成）で上書きできます。`.env`が無い、または該当する変数が空の場合は下表の既定値が使われます。
+保存先パス・ウィンドウ位置/サイズなどは、リポジトリ直下の`.env`(Git管理対象外、`.env.example`をコピーして作成)で上書きできます。`.env`が無い場合は既定値で動作します。
 
-| `.env`の変数名         | スクリプト内部の変数 | 説明                                    | 既定値                                                   |
-| --------------------- | ----------------- | --------------------------------------- | ------------------------------------------------------ |
-| `SAVE_TO_LOCATION`     | `saveToLocation`  | 保存先フォルダの親ディレクトリ           | `<リポジトリ>/src/python/data/kindle-screenshots/00_screenshot/` |
-| `WINDOW_POSITION_X`/`WINDOW_POSITION_Y` | `windowPosition`  | Kindleウィンドウ位置（x, y）              | `10`, `20`                                              |
-| `WINDOW_SIZE_WIDTH`/`WINDOW_SIZE_HEIGHT` | `windowSize`      | Kindleウィンドウサイズ（width, height）  | `835`, `1040`                                           |
-| `TITLE_BAR_HEIGHT`     | `titleBarHeight`  | タイトルバー分の上端オフセット（pt）      | `28`                                                    |
-| `PAGE_KEY_CODE`        | `pageKeyCode`     | ページ送りキーコード（125 = 下矢印）      | `125`                                                   |
-
-セットアップ例:
 ```bash
 cp .env.example .env
 # .envを編集して保存先パス等を自分の環境に合わせる
 ```
 
-`screenshotRegion`（`screencapture -R`に渡す撮影範囲）は固定値ではなく、`windowPosition`/`windowSize`適用後に実際のウィンドウ位置・サイズを取得し、そこから`{実測x, 実測y + titleBarHeight, 実測width, 実測height - titleBarHeight}`として都度算出しています。これにより、ウィンドウの右端・下端まで過不足なく撮影され、本文が途中で切れることを防いでいます。
+| `.env`の変数名 | 説明 | 既定値 |
+| --- | --- | --- |
+| `SAVE_TO_LOCATION` | スクショ保存先フォルダの親ディレクトリ | `src/python/data/kindle-screenshots/00_screenshot/` |
+| `WINDOW_POSITION_X`/`_Y` | Kindleウィンドウ位置 | `10`, `20` |
+| `WINDOW_SIZE_WIDTH`/`_HEIGHT` | Kindleウィンドウサイズ | `835`, `1040` |
+| `TITLE_BAR_HEIGHT` | タイトルバー分の上端オフセット(pt) | `28` |
+| `PAGE_KEY_CODE` | ページ送りキーコード(125 = 下矢印) | `125` |
+
+`screenshotRegion`(撮影範囲)は固定値ではなく、ウィンドウ位置・サイズ適用後の実測値から都度算出しています。
 
 ---
 
-## ⚠️ 注意事項
+## ⚠️ 注意事項・トラブルシューティング
 
-* Kindleウィンドウは自動的に左上へ配置・サイズ固定されます。
-* ページ送りは**下矢印キー**（`key code 125`）で行います。
-
-  * ページ送りが効かない場合は、Kindleアプリの設定で確認してください。
-* 連続キャプチャのため、macOSの操作を控えることを推奨します。
-
----
-
-## 💡 トラブルシューティング
-
-| 問題                  | 対処                                                   |
-| ------------------- | ---------------------------------------------------- |
-| 「Kindleアプリが見つかりません」 | アプリ名が「Amazon Kindle」であることを確認。日本語ローカライズ版では異なる場合があります。 |
-| 「保存フォルダの作成に失敗」      | 保存先ディレクトリの権限を確認してください。                               |
-| 「スクリーンショットの取得に失敗」   | macOSのアクセシビリティとスクリーン録画権限を確認。                         |
+* Kindleウィンドウは自動的に左上へ配置・サイズ固定され、ページ送りは下矢印キーで行われます。ページ送りが効かない場合はKindleアプリの設定を確認してください。
+* 連続キャプチャ中はmacOSの操作を控えてください。
+* 「Kindleアプリが見つかりません」→ アプリ名が「Amazon Kindle」であることを確認してください(日本語ローカライズ版では異なる場合があります)。
+* 「スクリーンショットの取得に失敗」→ macOSのアクセシビリティ・スクリーン録画権限を確認してください。
 
 ---
 
 ## 🧠 ヒント
 
-* スクリプトを Automator でアプリ化すれば、ダブルクリックで実行できます。
-* `cron` や `launchd` と組み合わせて自動化も可能です。
-
----
-
-## 🪄 作者メモ
-
-> Kindle本を効率的にアーカイブしたり、リサーチ資料を作るためのツールとして開発。
-> シンプルなオプションで柔軟に使えるよう設計しています。
+Automatorでアプリ化すればダブルクリックで実行でき、`cron`/`launchd`と組み合わせた自動化も可能です。
 
 ---
 
