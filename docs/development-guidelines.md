@@ -6,6 +6,7 @@
 
 - 既存コードのスタイルを踏襲する: 変数は`camelCase`、エラーは`try`/`on error`で捕捉し`display dialog`でユーザーに通知する。
 - 既存の引数パース方式(`-b/--book`, `-p/--pages`, `-h/--help`)を変更する場合は、READMEのオプション表も必ず同時に更新する。
+- 保存先パス・ウィンドウ位置/サイズ等の設定値は、リポジトリ直下の`.env`(Git管理対象外、`src/.env`とは別物でAppleScript専用)で上書き可能にしてある([GitHub Issue #1](https://github.com/hellomyzn/kindle2jpeg/issues/1))。`do shell script`で`.env`をsourceして`system attribute`ではなく`echo`経由で値を1回の呼び出しでまとめて取得し、空の場合はスクリプト内のデフォルト値にフォールバックする方式(`set -a && { [ -f .env ] && source .env; } 2>/dev/null; echo "..."`)。新しい設定値を追加する際はこのパターンと`.env.example`を両方更新すること。
 
 ### Python (`src/`配下、クリーンアーキテクチャ構成)
 

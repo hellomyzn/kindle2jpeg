@@ -8,6 +8,8 @@ kindle2jpeg/
 ├── README.md                  # kindle2jpeg.scptの使い方・ライセンス
 ├── Makefile                   # 各コマンドの実行用(screenshot, template, pdf, status, notebook, notebooklm, test等)
 ├── kindle2jpeg.scpt           # Kindleスクショ自動取得(AppleScript)
+├── .env                       # kindle2jpeg.scpt用の設定値の実体(Git管理対象外、src/.envとは別物)
+├── .env.example               # 上記のデフォルト値付きテンプレート(コミット対象)
 ├── Dockerfile                 # notebooklm-py実行用コンテナ(ENV PYTHONPATH=/workspace/src)
 ├── pyproject.toml             # pytest設定([tool.pytest.ini_options]、testpaths=src/tests)
 ├── .gitignore

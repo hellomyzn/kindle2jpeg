@@ -19,5 +19,8 @@ src/data/logs/
 # .envは個人の設定値(FOOTPRINTS_ROOT等)を含むため対象外。.env.exampleはコミットする。
 src/.env
 
+# kindle2jpeg.scpt用の.env(保存先パス・ウィンドウ位置等の個人設定)。.env.exampleはコミットする。
+/.env
+
 # macOS
 .DS_Store

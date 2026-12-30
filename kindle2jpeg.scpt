@@ -34,19 +34,41 @@ Example:
         set i to i + 1
     end repeat
 
-    -- 基本設定
-    set saveToLocation to "/Users/myzn/projects/kindle2jpeg/src/data/kindle-screenshots/00_screenshot/"
+    -- 基本設定(.env(このファイルと同じディレクトリ、Git管理対象外)で上書き可能。
+    -- .envが無い/値が空の項目はここのデフォルト値を使う。詳細は.env.exampleを参照)
+    set repoRootPosix to do shell script "dirname " & quoted form of (POSIX path of (path to me))
+    set envValues to do shell script "cd " & quoted form of repoRootPosix & ¬
+        " && set -a && { [ -f .env ] && source .env; } 2>/dev/null; " & ¬
+        "echo \"${SAVE_TO_LOCATION}|${WINDOW_POSITION_X}|${WINDOW_POSITION_Y}|${WINDOW_SIZE_WIDTH}|${WINDOW_SIZE_HEIGHT}|${TITLE_BAR_HEIGHT}|${PAGE_KEY_CODE}\""
+    set AppleScript's text item delimiters to "|"
+    set envParts to text items of envValues
+    set AppleScript's text item delimiters to ""
+
+    set saveToLocation to item 1 of envParts
+    if saveToLocation is "" then set saveToLocation to repoRootPosix & "/src/data/kindle-screenshots/00_screenshot/"
 
     -- left top position
-    set windowPosition to {10, 20}
+    set windowPositionX to item 2 of envParts
+    if windowPositionX is "" then set windowPositionX to "10"
+    set windowPositionY to item 3 of envParts
+    if windowPositionY is "" then set windowPositionY to "20"
+    set windowPosition to {windowPositionX as integer, windowPositionY as integer}
 
     -- width, height
-    set windowSize to {835, 1040}
+    set windowSizeWidth to item 4 of envParts
+    if windowSizeWidth is "" then set windowSizeWidth to "835"
+    set windowSizeHeight to item 5 of envParts
+    if windowSizeHeight is "" then set windowSizeHeight to "1040"
+    set windowSize to {windowSizeWidth as integer, windowSizeHeight as integer}
 
     -- ウィンドウ上端からタイトルバー分を除いた本文開始位置までのオフセット(pt)
-    set titleBarHeight to 28
+    set titleBarHeight to item 6 of envParts
+    if titleBarHeight is "" then set titleBarHeight to "28"
+    set titleBarHeight to titleBarHeight as integer
 
-    set pageKeyCode to 125
+    set pageKeyCode to item 7 of envParts
+    if pageKeyCode is "" then set pageKeyCode to "125"
+    set pageKeyCode to pageKeyCode as integer
 
     -- 保存フォルダを作成
     set bookFolderPath to saveToLocation & bookName & "/"

@@ -90,15 +90,23 @@ make screenshot b="Book Title" p=100
 
 ---
 
-## 🪟 設定パラメータ（スクリプト内部）
+## 🪟 設定パラメータ（`.env`で上書き可能）
 
-| 変数名              | 説明                                    | 既定値                                                   |
-| ----------------- | --------------------------------------- | ------------------------------------------------------ |
-| `saveToLocation`  | 保存先フォルダの親ディレクトリ           | `<リポジトリ>/src/data/kindle-screenshots/00_screenshot/` |
-| `windowPosition`  | Kindleウィンドウ位置（x, y）              | `{10, 20}`                                              |
-| `windowSize`      | Kindleウィンドウサイズ（width, height）  | `{835, 1040}`                                           |
-| `titleBarHeight`  | タイトルバー分の上端オフセット（pt）      | `28`                                                    |
-| `pageKeyCode`     | ページ送りキーコード（125 = 下矢印）      | `125`                                                   |
+保存先パス・ウィンドウ位置/サイズなどは、リポジトリ直下の`.env`（Git管理対象外、`.env.example`をコピーして作成）で上書きできます。`.env`が無い、または該当する変数が空の場合は下表の既定値が使われます。
+
+| `.env`の変数名         | スクリプト内部の変数 | 説明                                    | 既定値                                                   |
+| --------------------- | ----------------- | --------------------------------------- | ------------------------------------------------------ |
+| `SAVE_TO_LOCATION`     | `saveToLocation`  | 保存先フォルダの親ディレクトリ           | `<リポジトリ>/src/data/kindle-screenshots/00_screenshot/` |
+| `WINDOW_POSITION_X`/`WINDOW_POSITION_Y` | `windowPosition`  | Kindleウィンドウ位置（x, y）              | `10`, `20`                                              |
+| `WINDOW_SIZE_WIDTH`/`WINDOW_SIZE_HEIGHT` | `windowSize`      | Kindleウィンドウサイズ（width, height）  | `835`, `1040`                                           |
+| `TITLE_BAR_HEIGHT`     | `titleBarHeight`  | タイトルバー分の上端オフセット（pt）      | `28`                                                    |
+| `PAGE_KEY_CODE`        | `pageKeyCode`     | ページ送りキーコード（125 = 下矢印）      | `125`                                                   |
+
+セットアップ例:
+```bash
+cp .env.example .env
+# .envを編集して保存先パス等を自分の環境に合わせる
+```
 
 `screenshotRegion`（`screencapture -R`に渡す撮影範囲）は固定値ではなく、`windowPosition`/`windowSize`適用後に実際のウィンドウ位置・サイズを取得し、そこから`{実測x, 実測y + titleBarHeight, 実測width, 実測height - titleBarHeight}`として都度算出しています。これにより、ウィンドウの右端・下端まで過不足なく撮影され、本文が途中で切れることを防いでいます。
 
