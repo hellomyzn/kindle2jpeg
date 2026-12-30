@@ -36,14 +36,15 @@ Example:
 
     -- 基本設定
     set saveToLocation to "/Users/myzn/projects/kindle2jpeg/src/kindle-screenshots/00_screenshot/"
-    -- region to take schreenshots (x, y, width, height)
-    set screenshotRegion to {10, 48, 825, 992}
 
     -- left top position
     set windowPosition to {10, 20}
 
     -- width, height
     set windowSize to {835, 1040}
+
+    -- ウィンドウ上端からタイトルバー分を除いた本文開始位置までのオフセット(pt)
+    set titleBarHeight to 28
 
     set pageKeyCode to 125
 
@@ -74,15 +75,21 @@ Example:
     end try
 
     -- ウィンドウ位置・サイズ設定
+    -- screenshotRegionは、実際に適用されたウィンドウの位置・サイズから算出する
+    -- (macOS側でクランプされる可能性があるため、指定値ではなく実測値を使う)
+    set screenshotRegion to {0, 0, 0, 0}
     try
         tell application "System Events"
             tell process "Amazon Kindle"
                 tell window 1
                     set position to windowPosition
                     set size to windowSize
+                    set actualPosition to position
+                    set actualSize to size
                 end tell
             end tell
         end tell
+        set screenshotRegion to {item 1 of actualPosition, (item 2 of actualPosition) + titleBarHeight, item 1 of actualSize, (item 2 of actualSize) - titleBarHeight}
         delay 0.5
     on error errMsg
         display dialog "ウィンドウ操作に失敗しました: " & errMsg buttons {"OK"} default button "OK"

@@ -92,13 +92,15 @@ make screenshot b="Book Title" p=100
 
 ## 🪟 設定パラメータ（スクリプト内部）
 
-| 変数名                | 説明                               | 既定値                                                   |
-| ------------------ | -------------------------------- | ----------------------------------------------------- |
-| `saveToLocation`   | 保存先フォルダの親ディレクトリ                  | `<リポジトリ>/src/kindle-screenshots/00_screenshot/` |
-| `screenshotRegion` | スクリーンショット範囲（x, y, width, height） | `{84, 88, 678, 952}`                                  |
-| `windowPosition`   | Kindleウィンドウ位置（x, y）              | `{10, 60}`                                            |
-| `windowSize`       | Kindleウィンドウサイズ（width, height）    | `{827, 980}`                                          |
-| `pageKeyCode`      | ページ送りキーコード（125 = 下矢印）            | `125`                                                 |
+| 変数名              | 説明                                    | 既定値                                                   |
+| ----------------- | --------------------------------------- | ------------------------------------------------------ |
+| `saveToLocation`  | 保存先フォルダの親ディレクトリ           | `<リポジトリ>/src/kindle-screenshots/00_screenshot/` |
+| `windowPosition`  | Kindleウィンドウ位置（x, y）              | `{10, 20}`                                              |
+| `windowSize`      | Kindleウィンドウサイズ（width, height）  | `{835, 1040}`                                           |
+| `titleBarHeight`  | タイトルバー分の上端オフセット（pt）      | `28`                                                    |
+| `pageKeyCode`     | ページ送りキーコード（125 = 下矢印）      | `125`                                                   |
+
+`screenshotRegion`（`screencapture -R`に渡す撮影範囲）は固定値ではなく、`windowPosition`/`windowSize`適用後に実際のウィンドウ位置・サイズを取得し、そこから`{実測x, 実測y + titleBarHeight, 実測width, 実測height - titleBarHeight}`として都度算出しています。これにより、ウィンドウの右端・下端まで過不足なく撮影され、本文が途中で切れることを防いでいます。
 
 ---
 
