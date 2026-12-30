@@ -3,7 +3,9 @@
 
 計算済みパス・プロトコル上の定数(REPO_ROOT, EXIT_*等)はここにPythonの定数として置く。
 環境ごとに変わりうる・チューニングしうる値(FOOTPRINTS_ROOT, タイムアウト等)は
-`src/.env`から読み込む(優先順位: 実際のシェル環境変数 > .envの値 > ここでのフォールバック)。
+リポジトリ直下の`.env`から読み込む(優先順位: 実際のシェル環境変数 > .envの値 >
+ここでのフォールバック)。この`.env`はkindle2jpeg.scpt(AppleScript)の設定とも共用する
+単一ファイル(Python用に別ファイルを持たない)。
 
 外部ライブラリ(python-dotenv等)は使わず、標準ライブラリのみで素朴な.envパーサーを実装する
 (`KEY=VALUE`形式、`#`コメント・空行は無視する単純な仕様で足りるため)。
@@ -13,10 +15,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-# src/common/config.py -> common/ -> src/ -> リポジトリルート
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+# src/python/common/config.py -> common/ -> python/ -> src/ -> リポジトリルート
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 SRC_ROOT = REPO_ROOT / "src"
-DATA_ROOT = SRC_ROOT / "data"
+PYTHON_ROOT = SRC_ROOT / "python"
+DATA_ROOT = PYTHON_ROOT / "data"
 
 PDF_ROOT = DATA_ROOT / "kindle-screenshots" / "01_pdf"
 DONE_ROOT = DATA_ROOT / "kindle-screenshots" / "02_done"
@@ -44,7 +47,7 @@ def _parse_dotenv(path: Path) -> dict[str, str]:
     return values
 
 
-_DOTENV_VALUES = _parse_dotenv(SRC_ROOT / ".env")
+_DOTENV_VALUES = _parse_dotenv(REPO_ROOT / ".env")
 
 
 def _get(key: str, default: str) -> str:

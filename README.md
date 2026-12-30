@@ -44,7 +44,7 @@ Kindleアプリをアクティブにして、指定範囲を連続キャプチ�
 ## 🚀 使い方
 
 ```bash
-osascript kindle2jpeg.scpt [options]
+osascript src/scpt/kindle2jpeg.scpt [options]
 ```
 
 ### オプション一覧
@@ -58,10 +58,10 @@ osascript kindle2jpeg.scpt [options]
 ### 例
 
 ```bash
-osascript kindle2jpeg.scpt -b "Atomic Habits" -p 20
+osascript src/scpt/kindle2jpeg.scpt -b "Atomic Habits" -p 20
 ```
 
-➡ `<リポジトリ>/src/data/kindle-screenshots/00_screenshot/Atomic Habits/` に以下のように保存：
+➡ `<リポジトリ>/src/python/data/kindle-screenshots/00_screenshot/Atomic Habits/` に以下のように保存：
 
 ```
 Atomic Habits_Page1.jpg
@@ -73,7 +73,7 @@ Atomic Habits_Page20.jpg
 引数を省略した場合：
 
 ```bash
-osascript kindle2jpeg.scpt
+osascript src/scpt/kindle2jpeg.scpt
 ```
 
 デフォルト設定で動作します。
@@ -96,7 +96,7 @@ make screenshot b="Book Title" p=100
 
 | `.env`の変数名         | スクリプト内部の変数 | 説明                                    | 既定値                                                   |
 | --------------------- | ----------------- | --------------------------------------- | ------------------------------------------------------ |
-| `SAVE_TO_LOCATION`     | `saveToLocation`  | 保存先フォルダの親ディレクトリ           | `<リポジトリ>/src/data/kindle-screenshots/00_screenshot/` |
+| `SAVE_TO_LOCATION`     | `saveToLocation`  | 保存先フォルダの親ディレクトリ           | `<リポジトリ>/src/python/data/kindle-screenshots/00_screenshot/` |
 | `WINDOW_POSITION_X`/`WINDOW_POSITION_Y` | `windowPosition`  | Kindleウィンドウ位置（x, y）              | `10`, `20`                                              |
 | `WINDOW_SIZE_WIDTH`/`WINDOW_SIZE_HEIGHT` | `windowSize`      | Kindleウィンドウサイズ（width, height）  | `835`, `1040`                                           |
 | `TITLE_BAR_HEIGHT`     | `titleBarHeight`  | タイトルバー分の上端オフセット（pt）      | `28`                                                    |

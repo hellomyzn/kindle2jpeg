@@ -30,7 +30,7 @@ graph TD
 
 | ステージ | 技術 | 状態 |
 |---|---|---|
-| Kindleスクショ取得 | AppleScript(`screencapture`, System Events) | 実装済み(`kindle2jpeg.scpt`、`make screenshot`。保存先は`00_screenshot/<本名>/`) |
+| Kindleスクショ取得 | AppleScript(`screencapture`, System Events) | 実装済み(`src/scpt/kindle2jpeg.scpt`、`make screenshot`。保存先は`00_screenshot/<本名>/`) |
 | 章ごとの画像振り分け・PDF化 | Python(`cli/template_cli.py`, `cli/build_pdfs_cli.py`、controllers/services/repositories層に分割) + コンテナ内処理(`img2pdf`/`pypdf`) | 実装済み(`make pdf`に統合)。図解入門TCPIP(445枚・7章)で欠落・重複なし、画像枚数とPDFページ数の完全一致を確認済み。ページ数検証に成功した場合のみ元画像を削除する安全設計。章ごとの画像振り分けはClaude Codeによる自動検出を試したが精度が低く廃止し、常に人間が手動で仕分ける方式に変更(詳細: [.steering/20261220-pipeline-design/decisions.md](../.steering/20261220-pipeline-design/decisions.md)) |
 | ノートブック作成・ソース追加 | [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py)(非公式) | 実装済み(`cli/notebook_ingest_cli.py`、`make notebook`)。NotebookLMアカウントのトークン/クォータ制限により**1回の実行で1冊だけ**処理する(`cli/select_book_cli.py`で対話的に選択)。`ch00`/`ch99`は対象外 |
 | 要約生成(カスタムプロンプト) | `notebooklm-py` の `ask --prompt-file --json` | 実装済み。`--json`を付けないと会話継続の案内文(`Continuing conversation...`等)が回答本体に混入するため`--json`で`answer`フィールドのみを取り出す(詳細: [.steering/20261230-notebooklm-ingest-pipeline/blockers.md](../.steering/20261230-notebooklm-ingest-pipeline/blockers.md))。`source add`直後は索引付けが非同期のため、`source wait`で索引完了を待ってから呼び出す |
@@ -42,7 +42,7 @@ graph TD
 
 ## 実行環境: コンテナ + ホスト初回ログインのハイブリッド構成
 
-パイプラインの実行自体(`Dockerfile`, `Makefile`の`notebooklm`ターゲット)はコンテナ内で行う。ただし、Googleへの**初回ログインのみ**はホスト(Mac)で行う。
+パイプラインの実行自体(`infra/Dockerfile`、`docker-compose.yml`、`Makefile`の`notebooklm`ターゲット)はコンテナ内で行う。ただし、Googleへの**初回ログインのみ**はホスト(Mac)で行う。
 
 - コンテナ(Linux)にはGUI/ディスプレイがなく、Google OAuthログイン画面を描画できない(headlessでの自動ログインはGoogle側にブロックされる)。
 - Xvfb+x11vnc+noVNCでコンテナ内に仮想ディスプレイを作りブラウザ操作をリモート表示する方式も技術的には可能だが、ログイン自体は月1回あるかないかの一度きりの作業であり、常時稼働部品を増やすコストに見合わないため採用しなかった(詳細は[decisions.md](../.steering/20261220-notebooklm-feasibility-check/decisions.md)参照)。

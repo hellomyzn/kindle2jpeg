@@ -1,5 +1,5 @@
 [tool.pytest.ini_options]
-testpaths = ["src/tests"]
-pythonpath = ["src"]
+testpaths = ["src/python/tests"]
+pythonpath = ["src/python"]
 python_files = ["test_*.py"]
 addopts = "-ra"

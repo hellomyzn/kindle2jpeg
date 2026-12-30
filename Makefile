@@ -1,14 +1,14 @@
-script?=kindle2jpeg.scpt
+script?=src/scpt/kindle2jpeg.scpt
 b?=Untitled Bookname
 p?=0
 organize_budget?=2
 FOOTPRINTS_DIR := $(HOME)/projects/footprints
-# src/配下のcommon/cli/controllers/services/repositories/modelsをトップレベル
+# src/python/配下のcommon/cli/controllers/services/repositories/modelsをトップレベル
 # パッケージとしてimportできるようにする(クリーンアーキテクチャ移行、2026-12-31〜)。
-# ホスト実行(python3 -m cli.X)はこれで解決し、コンテナ側はDockerfileのENV PYTHONPATHで解決する。
-export PYTHONPATH := $(PWD)/src
+# ホスト実行(python3 -m cli.X)はこれで解決し、コンテナ側はinfra/DockerfileのENV PYTHONPATHで解決する。
+export PYTHONPATH := $(PWD)/src/python
 
-# --- テスト(ユニット・サービス層。pyproject.tomlのtestpaths=src/testsを参照) ---
+# --- テスト(ユニット・サービス層。pyproject.tomlのtestpaths=src/python/testsを参照) ---
 .PHONY: test
 test:
 	python3 -m pytest
@@ -17,26 +17,20 @@ test:
 screenshot:
 	osascript "$(script)" -b "$(b)" -p "$(p)"
 
-# --- notebooklm-py 用コンテナ ---
+# --- notebooklm-py 用コンテナ(Docker Compose、infra/Dockerfile・docker-compose.yml参照) ---
 # 認証(notebooklm login)はGoogleの実ブラウザログインが必要なため、
 # ホスト側であらかじめ実行し、生成された認証情報(~/.notebooklm-kindle2jpeg)を
 # コンテナにマウントして使い回す。コンテナ自体はログイン処理を行わない。
-IMAGE_NAME := kindle2jpeg-notebooklm
-CONTAINER_NAME := kindle2jpeg-notebooklm
 NOTEBOOKLM_HOST_HOME := $(HOME)/.notebooklm-kindle2jpeg
 
 .PHONY: notebooklm build
 
 notebooklm: build
 	mkdir -p $(NOTEBOOKLM_HOST_HOME)
-	docker run -it --rm \
-		--name $(CONTAINER_NAME) \
-		-v $(PWD):/workspace \
-		-v $(NOTEBOOKLM_HOST_HOME):/root/.notebooklm \
-		$(IMAGE_NAME)
+	docker compose run --rm app
 
 build:
-	docker build -t $(IMAGE_NAME) .
+	docker compose build
 
 # --- フェーズ1: 章ごとの画像振り分け(人間の手動作業)・PDF化 ---
 # 章の振り分けはClaude Codeによる自動検出をやめ、常に人間が手動で行う
@@ -56,7 +50,7 @@ build:
 
 template:
 	@if [ -z "$(book)" ]; then \
-		for d in src/data/kindle-screenshots/00_screenshot/*/; do \
+		for d in src/python/data/kindle-screenshots/00_screenshot/*/; do \
 			b=$$(basename "$$d"); \
 			echo "=== $$b ==="; \
 			$(MAKE) template book="$$b" || exit 1; \
@@ -69,17 +63,13 @@ template:
 
 pdf: build
 	@if [ -z "$(book)" ]; then \
-		for d in src/data/kindle-screenshots/00_screenshot/*/; do \
+		for d in src/python/data/kindle-screenshots/00_screenshot/*/; do \
 			b=$$(basename "$$d"); \
 			echo "=== $$b ==="; \
 			$(MAKE) pdf book="$$b" || exit 1; \
 		done; \
 	else \
-		docker run --rm \
-			-v $(PWD):/workspace \
-			-w /workspace \
-			$(IMAGE_NAME) \
-			python3 -m cli.build_pdfs_cli --book "$(book)"; \
+		docker compose run --rm app python3 -m cli.build_pdfs_cli --book "$(book)"; \
 	fi
 
 # --- 現在の状態を表示(00_screenshot / 01_pdf / footprintsのinbox/book TODO・要約済み・Audio化済み) ---
@@ -87,13 +77,7 @@ pdf: build
 # footprintsは読み取り専用でマウントし、誤って書き換えないようにする。
 .PHONY: status
 status: build
-	docker run --rm \
-		-v $(PWD):/workspace \
-		-v $(FOOTPRINTS_DIR):/footprints:ro \
-		-e FOOTPRINTS_ROOT=/footprints \
-		-w /workspace \
-		$(IMAGE_NAME) \
-		python3 -m cli.status_cli
+	docker compose run --rm app python3 -m cli.status_cli
 
 # --- フェーズ2: 01_pdf/配下の章PDFをNotebookLMに投入し、要約・Audio Overviewを生成する ---
 # NotebookLMアカウントにはトークン/クォータ制限があり、バルク処理では最後まで
@@ -116,7 +100,7 @@ status: build
 #      --max-budget-usd で支出上限を設ける(make chaptersの暴走の反省を踏襲)。
 # ログ: コンソールには進捗(章の開始・スキップ・完了・失敗)のみを表示し、
 # 実行した notebooklm/claude -p コマンドの詳細・stdout/stderr全文は
-# src/data/logs/<本名>/<タイムスタンプ>.log にのみ記録する(ルールはdocs/development-guidelines.md参照)。
+# src/python/data/logs/<本名>/<タイムスタンプ>.log にのみ記録する(ルールはdocs/development-guidelines.md参照)。
 # cli.notebook_ingest_cli・cli.footprints_organize_cliの両方が同じログファイルに追記する。
 .PHONY: notebook
 notebook: build
@@ -127,17 +111,11 @@ notebook: build
 		book=$$(python3 -m cli.select_book_cli) || exit 1; \
 	fi; \
 	echo "=== $$book を処理します ==="; \
-	mkdir -p "src/data/logs/$$book"; \
-	log_file="src/data/logs/$$book/$$(date +%Y%m%d_%H%M%S).log"; \
+	mkdir -p "src/python/data/logs/$$book"; \
+	log_file="src/python/data/logs/$$book/$$(date +%Y%m%d_%H%M%S).log"; \
 	echo "(詳細ログ: $$log_file)"; \
 	python3 -m cli.footprints_organize_cli --book "$$book" --budget $(organize_budget) --log-file "$$log_file" --ensure-task || exit 1; \
-	docker run --rm \
-		-v $(PWD):/workspace \
-		-v $(FOOTPRINTS_DIR)/obsidian/020.reference/books:/footprints-books \
-		-v $(NOTEBOOKLM_HOST_HOME):/root/.notebooklm \
-		-w /workspace \
-		$(IMAGE_NAME) \
-		python3 -m cli.notebook_ingest_cli ingest --book "$$book" --log-file "/workspace/$$log_file"; \
+	docker compose run --rm app python3 -m cli.notebook_ingest_cli ingest --book "$$book" --log-file "/workspace/$$log_file"; \
 	status=$$?; \
 	if [ $$status -eq 2 ]; then \
 		echo "NOTE: クォータ/レート制限に達したため中断しました。しばらく待ってから再度 make notebook book=\"$$book\" を実行すると、完了済みの分はスキップして再開します。"; \

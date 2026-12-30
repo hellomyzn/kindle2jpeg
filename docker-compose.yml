@@ -1,0 +1,14 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile
+    image: kindle2jpeg-notebooklm
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - ${HOME}/.notebooklm-kindle2jpeg:/root/.notebooklm
+      - ${HOME}/projects/footprints:/footprints:ro
+      - ${HOME}/projects/footprints/obsidian/020.reference/books:/footprints-books
+    environment:
+      - FOOTPRINTS_ROOT=/footprints

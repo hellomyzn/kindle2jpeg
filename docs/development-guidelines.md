@@ -2,13 +2,14 @@
 
 ## コーディング規約
 
-### AppleScript (`kindle2jpeg.scpt`)
+### AppleScript (`src/scpt/kindle2jpeg.scpt`)
 
 - 既存コードのスタイルを踏襲する: 変数は`camelCase`、エラーは`try`/`on error`で捕捉し`display dialog`でユーザーに通知する。
 - 既存の引数パース方式(`-b/--book`, `-p/--pages`, `-h/--help`)を変更する場合は、READMEのオプション表も必ず同時に更新する。
-- 保存先パス・ウィンドウ位置/サイズ等の設定値は、リポジトリ直下の`.env`(Git管理対象外、`src/.env`とは別物でAppleScript専用)で上書き可能にしてある([GitHub Issue #1](https://github.com/hellomyzn/kindle2jpeg/issues/1))。`do shell script`で`.env`をsourceして`system attribute`ではなく`echo`経由で値を1回の呼び出しでまとめて取得し、空の場合はスクリプト内のデフォルト値にフォールバックする方式(`set -a && { [ -f .env ] && source .env; } 2>/dev/null; echo "..."`)。新しい設定値を追加する際はこのパターンと`.env.example`を両方更新すること。
+- 保存先パス・ウィンドウ位置/サイズ等の設定値は、リポジトリ直下の`.env`(Git管理対象外。Pythonパイプラインと共用する単一ファイル)で上書き可能にしてある([GitHub Issue #1](https://github.com/hellomyzn/kindle2jpeg/issues/1))。`do shell script`で`.env`をsourceして`system attribute`ではなく`echo`経由で値を1回の呼び出しでまとめて取得し、空の場合はスクリプト内のデフォルト値にフォールバックする方式(`set -a && { [ -f .env ] && source .env; } 2>/dev/null; echo "..."`)。新しい設定値を追加する際はこのパターンと`.env.example`を両方更新すること。
+- `src/scpt/kindle2jpeg.scpt`から見たリポジトリルートは2階層上(`dirname`を2回)。`path to me`から求めているため、ファイルを移動する際はこの計算式も合わせて更新すること。
 
-### Python (`src/`配下、クリーンアーキテクチャ構成)
+### Python (`src/python/`配下、クリーンアーキテクチャ構成)
 
 2026-12-31のレイヤードアーキテクチャ移行以降、パイプラインスクリプトは単一ファイルの寄せ集め(`pipeline/*.py`)ではなく、`src/`配下に**クリーンアーキテクチャ**(`cli/` → `controllers/` → `services/` → `repositories/`、横断的に`models/`・`common/`)で構成する。本ルールが従来の「過度な抽象化は避ける」方針からの意図的な転換である経緯は[.steering/20261231-pipeline-layered-refactor/design.md](../.steering/20261231-pipeline-layered-refactor/design.md)を参照(`make notebook`が状態・冪等性チェック・クォータ由来の再開を持つ複雑なフローに育ち、重複ロジックの温床になっていたため)。
 
@@ -21,13 +22,19 @@
 - 新しいレイヤー要素が必要な場合(例: 新しい外部システムとの連携)は、既存の4層+DTOのいずれかに当てはめて追加する。レイヤーをまたいだ直接呼び出し(例: `cli/`から`services/`を直接呼ぶ)は行わない。
 - 標準ライブラリ + 最小限の依存(`img2pdf`, `notebooklm-py`, `pypdf`, `pyyaml`等)に留める。
 - CLIスクリプトは`argparse`で引数を定義し、`kindle2jpeg.scpt`と同様に `-h/--help` を提供する。
-- ホスト実行は`python3 -m cli.<name>_cli`(例: `python3 -m cli.status_cli`)、コンテナ内も同様の呼び出し規約に揃える(`pipeline/x.py`のような相対パス実行はしない)。`PYTHONPATH`はMakefile(`export PYTHONPATH := $(PWD)/src`)とDockerfile(`ENV PYTHONPATH=/workspace/src`)の両方で解決する。
+- ホスト実行は`python3 -m cli.<name>_cli`(例: `python3 -m cli.status_cli`)、コンテナ内も同様の呼び出し規約に揃える(`pipeline/x.py`のような相対パス実行はしない)。`PYTHONPATH`はMakefile(`export PYTHONPATH := $(PWD)/src/python`)と`infra/Dockerfile`(`ENV PYTHONPATH=/workspace/src/python`)の両方で解決する。
 - Python 3.9(ホスト)/3.12(コンテナ)の両対応のため、`X | None`等のPEP 604構文を使うファイルには`from __future__ import annotations`を付ける。
 - Google認証情報・トークンの類は**絶対にリポジトリにコミットしない**(`.gitignore`で除外、認証情報は`~/.notebooklm`等のホームディレクトリ配下に保存)。
 
+## インフラ(コンテナ実行環境)
+
+- コンテナイメージの定義(`Dockerfile`)は`infra/`配下に置く。ビルドコンテキストはリポジトリルート(`.`)のまま、`-f infra/Dockerfile`で参照する。
+- コンテナの起動・ボリュームマウント定義は、リポジトリ直下の`docker-compose.yml`に集約する(Docker Composeの慣例に合わせ、Dockerfileとは別にルート直下へ置く)。Makefileの各ターゲットは個別の`docker run`フラグを持たず、`docker compose run --rm app <コマンド>`を呼ぶだけにする。
+- マウントするボリューム(`~/.notebooklm-kindle2jpeg`、footprintsヴォルト等)はコマンドによらず`docker-compose.yml`側に固定で定義する(コマンドごとに必要な分だけ出し分けない)。未使用のマウントが存在しても実害はないため、複雑さより一貫性を優先する。
+
 ## 設定管理(`.env`)
 
-- 環境ごとに変わりうる・チューニングしうる値(`FOOTPRINTS_ROOT`, `AUDIO_TIMEOUT_SECONDS`等)は`src/.env`(Git管理対象外)で管理する。コミット対象のテンプレートは`src/.env.example`。
+- 環境ごとに変わりうる・チューニングしうる値(`FOOTPRINTS_ROOT`, `AUDIO_TIMEOUT_SECONDS`等)はリポジトリ直下の`.env`(Git管理対象外)で管理する。コミット対象のテンプレートは`.env.example`。この`.env`はkindle2jpeg.scpt(AppleScript)の設定とも共用する単一ファイルであり、Python用に別ファイルを持たない。
 - 計算済みパス・プロトコル上の定数(`REPO_ROOT`, `EXIT_OK`等、`__file__`から計算する値やドメイン固定の命名規則)は`.env`に置かず、`common/config.py`にPythonの定数として直接書く。
 - 優先順位: 実際のシェル環境変数 > `.env`の値 > `common/config.py`内のフォールバックデフォルト値。
 - 外部ライブラリ(`python-dotenv`等)は使わず、標準ライブラリのみの素朴な`.env`パーサーで足りる(`KEY=VALUE`形式、`#`コメント・空行は無視)。
@@ -35,7 +42,7 @@
 
 ## テスト方針
 
-- 配置: `src/tests/`(`unit/`と`service/`に分割)。設定はリポジトリルートの`pyproject.toml`(`[tool.pytest.ini_options]`、`testpaths = ["src/tests"]`、`pythonpath = ["src"]`)。実行は`make test`(`python3 -m pytest`)。
+- 配置: `src/python/tests/`(`unit/`と`service/`に分割)。設定はリポジトリルートの`pyproject.toml`(`[tool.pytest.ini_options]`、`testpaths = ["src/python/tests"]`、`pythonpath = ["src/python"]`)。実行は`make test`(`python3 -m pytest`)。
 - **ユニットテスト(`unit/`)**: モック不要な純粋関数・クラスを対象にする。特に、実データ(footprintsヴォルト等)を直接書き換えるロジック(`models/task_document.py`の`TaskDocument`/`build_task_draft_text()`等)は、ファイルI/Oを持たない純粋なテキスト操作として切り出し、**実データに触れる前に**ユニットテストで固める(最優先)。
 - **サービス層テスト(`service/`)**: リポジトリをモックし、分岐(冪等性スキップ、エラー伝播、クォータ超過時の打ち切り等)を検証する。
 - **テストしない**: `cli/*.py`(薄すぎるため、`--help`が壊れていないかの手動確認で足りる)、OS/ターミナル固有のUIループ(`select_book_cli.py`のcurses部分)、外部CLIの終了コードをそのまま信頼するだけの箇所。
@@ -43,9 +50,9 @@
 
 ## ログ設計ルール
 
-パイプラインの各サービス(`src/services/*.py`)は、バグ発生時にAI(Claude Code)が後から原因調査できるよう、標準ライブラリの`logging`(`common/logging_setup.py`の`setup_logging()`)でコンソール表示とログファイルを使い分ける。
+パイプラインの各サービス(`src/python/services/*.py`)は、バグ発生時にAI(Claude Code)が後から原因調査できるよう、標準ライブラリの`logging`(`common/logging_setup.py`の`setup_logging()`)でコンソール表示とログファイルを使い分ける。
 
-- **保存場所**: `src/data/logs/<本名>/<YYYYMMDD_HHMMSS>.log`(`src/data/kindle-screenshots/`と同様にGit管理対象外。`.gitignore`参照)。`make notebook`の1回の実行につき1ファイルを生成し、`notebook_ingest_cli`(コンテナ内)・`footprints_organize_cli`(ホスト側)の両方が同じファイルに追記する(1回の実行を1つの時系列ログとして追えるようにするため)。
+- **保存場所**: `src/python/data/logs/<本名>/<YYYYMMDD_HHMMSS>.log`(`src/python/data/kindle-screenshots/`と同様にGit管理対象外。`.gitignore`参照)。`make notebook`の1回の実行につき1ファイルを生成し、`notebook_ingest_cli`(コンテナ内)・`footprints_organize_cli`(ホスト側)の両方が同じファイルに追記する(1回の実行を1つの時系列ログとして追えるようにするため)。
 - **レベルの使い分け**:
   - `INFO`: 章ごとの進捗(開始・スキップ・完了・失敗)、全体のサマリ。**コンソール + ログファイル**の両方に出す。
   - `DEBUG`: 実行した`notebooklm`/`claude -p`コマンドの内容、終了コード、実行時間、stdout/stderr全文。**ログファイルのみ**(コンソールには出さず、要点だけを見やすくする)。

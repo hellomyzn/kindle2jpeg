@@ -34,9 +34,11 @@ Example:
         set i to i + 1
     end repeat
 
-    -- 基本設定(.env(このファイルと同じディレクトリ、Git管理対象外)で上書き可能。
+    -- 基本設定(リポジトリ直下の.env、Git管理対象外、Pythonパイプラインと共用で上書き可能。
     -- .envが無い/値が空の項目はここのデフォルト値を使う。詳細は.env.exampleを参照)
-    set repoRootPosix to do shell script "dirname " & quoted form of (POSIX path of (path to me))
+    -- このファイル(src/scpt/kindle2jpeg.scpt)から2階層上がリポジトリルート。
+    set scptDirPosix to do shell script "dirname " & quoted form of (POSIX path of (path to me))
+    set repoRootPosix to do shell script "cd " & quoted form of (scptDirPosix & "/../..") & " && pwd"
     set envValues to do shell script "cd " & quoted form of repoRootPosix & ¬
         " && set -a && { [ -f .env ] && source .env; } 2>/dev/null; " & ¬
         "echo \"${SAVE_TO_LOCATION}|${WINDOW_POSITION_X}|${WINDOW_POSITION_Y}|${WINDOW_SIZE_WIDTH}|${WINDOW_SIZE_HEIGHT}|${TITLE_BAR_HEIGHT}|${PAGE_KEY_CODE}\""
@@ -45,7 +47,7 @@ Example:
     set AppleScript's text item delimiters to ""
 
     set saveToLocation to item 1 of envParts
-    if saveToLocation is "" then set saveToLocation to repoRootPosix & "/src/data/kindle-screenshots/00_screenshot/"
+    if saveToLocation is "" then set saveToLocation to repoRootPosix & "/src/python/data/kindle-screenshots/00_screenshot/"
 
     -- left top position
     set windowPositionX to item 2 of envParts

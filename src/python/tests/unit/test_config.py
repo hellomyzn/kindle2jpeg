@@ -1,6 +1,6 @@
 """common/config.pyのカナリアテスト。
 
-`src/common/config.py`から計算される`REPO_ROOT`が実際のリポジトリルートと
+`src/python/common/config.py`から計算される`REPO_ROOT`が実際のリポジトリルートと
 一致することを確認する。パッケージ構成を変更した際に`.parent`の数を
 間違えるとサイレントに壊れるため、最も基本的な前提として常に検証する。
 """
@@ -10,8 +10,8 @@ from common import config
 
 
 def test_repo_root_points_to_actual_repo_root() -> None:
-    # このテストファイル(src/tests/unit/test_config.py)から4階層上がリポジトリルート。
-    expected = Path(__file__).resolve().parent.parent.parent.parent
+    # このテストファイル(src/python/tests/unit/test_config.py)から5階層上がリポジトリルート。
+    expected = Path(__file__).resolve().parent.parent.parent.parent.parent
     assert config.REPO_ROOT == expected
 
 
@@ -21,7 +21,8 @@ def test_repo_root_contains_makefile() -> None:
 
 def test_src_root_and_data_root() -> None:
     assert config.SRC_ROOT == config.REPO_ROOT / "src"
-    assert config.DATA_ROOT == config.SRC_ROOT / "data"
+    assert config.PYTHON_ROOT == config.SRC_ROOT / "python"
+    assert config.DATA_ROOT == config.PYTHON_ROOT / "data"
 
 
 def test_dotenv_parser_ignores_comments_and_blank_lines(tmp_path) -> None:

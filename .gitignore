@@ -11,15 +11,13 @@ __pycache__/
 *.pyc
 
 # Kindleスクリーンショット・章PDF・生成物(個人データ、Git管理対象外)
-src/data/kindle-screenshots/
+src/python/data/kindle-screenshots/
 
 # パイプライン実行ログ(make notebook等。詳細はdocs/development-guidelines.md参照)
-src/data/logs/
+src/python/data/logs/
 
-# .envは個人の設定値(FOOTPRINTS_ROOT等)を含むため対象外。.env.exampleはコミットする。
-src/.env
-
-# kindle2jpeg.scpt用の.env(保存先パス・ウィンドウ位置等の個人設定)。.env.exampleはコミットする。
+# リポジトリ直下の.env(Pythonパイプライン・kindle2jpeg.scptが共用する個人設定の実体)。
+# .env.exampleはコミットする。
 /.env
 
 # macOS
