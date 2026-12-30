@@ -35,7 +35,7 @@ Example:
     end repeat
 
     -- 基本設定
-    set saveToLocation to "/Users/myzn/projects/kindle2jpeg/src/kindle-screenshots/00_screenshot/"
+    set saveToLocation to "/Users/myzn/projects/kindle2jpeg/src/data/kindle-screenshots/00_screenshot/"
 
     -- left top position
     set windowPosition to {10, 20}

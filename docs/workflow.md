@@ -17,7 +17,7 @@ flowchart TD
 
     A["🧑 make screenshot b=本名 p=ページ数"]:::human --> B["🤖 Kindleアプリをキャプチャし\n00_screenshot/本名/ に保存"]:::auto
     B --> C["🧑 make template book=本名"]:::human
-    C --> D["🤖 chapters_template.pyが\n00_pending/にch00〜ch10・ch99のひな形を作成"]:::auto
+    C --> D["🤖 cli.template_cliが\n00_pending/にch00〜ch10・ch99のひな形を作成"]:::auto
     D --> F["🧑 本の原本を見ながら\n00_pending/chNN/へ手動で仕分け\n30枚超はchNN-0,chNN-1..."]:::human
     F --> G["🧑 問題ない章フォルダを\n01_approved/へ手動で移動"]:::human
     G --> H["🧑 make pdf book=本名"]:::human
@@ -41,7 +41,7 @@ flowchart TD
     classDef auto fill:#d4edda,stroke:#155724,color:#000
 
     O["01_pdf/ に本が複数ある状態"] --> P["🧑 make notebook"]:::human
-    P --> P2["🧑 select_book.pyの一覧から処理する本を1冊選ぶ"]:::human
+    P --> P2["🧑 cli.select_book_cliの一覧から処理する本を1冊選ぶ"]:::human
     P2 --> Q["🤖 章ごとに要約・Audioが既にあるか確認し\n無いものだけノートブック作成・ソース追加\nch00・ch99は対象外"]:::auto
     Q --> R["🤖 カスタムプロンプトで章ごとの要約を生成"]:::auto
     Q --> S["🤖 カスタム指示でAudio Overviewを生成"]:::auto

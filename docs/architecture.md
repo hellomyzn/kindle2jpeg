@@ -7,12 +7,12 @@
 ```mermaid
 graph TD
     A[Kindleアプリ] -->|make screenshot| B["00_screenshot/本名/ にスクショが溜まる"]
-    B -->|"make pdf (1回目: chapters_template.pyがひな形を作成)"| C["00_screenshot/本名/00_pending/ に ch00・ch01・ch99 のひな形"]
+    B -->|"make template (cli.template_cliがひな形を作成)"| C["00_screenshot/本名/00_pending/ に ch00・ch01・ch99 のひな形"]
     C -->|人間が原本を見ながら手動で仕分け| D{OK?}
     D -->|Yes: 人間が手動で移動| E["00_screenshot/本名/01_approved/章名/"]
     D -->|No| C
-    E -->|"make pdf (2回目: PDF化・ページ数検証)"| F["検証成功後: 元画像・00_pending/・01_approved/ を削除し 01_pdf/本名/ にPDFを生成"]
-    F -->|"make notebook (select_book.pyで1冊選択。ch00/ch99は対象外)"| G[NotebookLM ノートブック作成・ソース追加]
+    E -->|"make pdf (PDF化・ページ数検証、cli.build_pdfs_cli)"| F["検証成功後: 元画像・00_pending/・01_approved/ を削除し 01_pdf/本名/ にPDFを生成"]
+    F -->|"make notebook (cli.select_book_cliで1冊選択。ch00/ch99は対象外)"| G[NotebookLM ノートブック作成・ソース追加]
     G -->|notebooklm ask --prompt-file --json| H[章ごとの要約]
     G -->|notebooklm generate audio| I[Audio Overview]
     H --> J["footprints の 020.reference/books/ へドロップ → organize-bookワークフローで整理"]

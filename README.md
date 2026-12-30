@@ -61,7 +61,7 @@ osascript kindle2jpeg.scpt [options]
 osascript kindle2jpeg.scpt -b "Atomic Habits" -p 20
 ```
 
-➡ `<リポジトリ>/src/kindle-screenshots/00_screenshot/Atomic Habits/` に以下のように保存：
+➡ `<リポジトリ>/src/data/kindle-screenshots/00_screenshot/Atomic Habits/` に以下のように保存：
 
 ```
 Atomic Habits_Page1.jpg
@@ -94,7 +94,7 @@ make screenshot b="Book Title" p=100
 
 | 変数名              | 説明                                    | 既定値                                                   |
 | ----------------- | --------------------------------------- | ------------------------------------------------------ |
-| `saveToLocation`  | 保存先フォルダの親ディレクトリ           | `<リポジトリ>/src/kindle-screenshots/00_screenshot/` |
+| `saveToLocation`  | 保存先フォルダの親ディレクトリ           | `<リポジトリ>/src/data/kindle-screenshots/00_screenshot/` |
 | `windowPosition`  | Kindleウィンドウ位置（x, y）              | `{10, 20}`                                              |
 | `windowSize`      | Kindleウィンドウサイズ（width, height）  | `{835, 1040}`                                           |
 | `titleBarHeight`  | タイトルバー分の上端オフセット（pt）      | `28`                                                    |

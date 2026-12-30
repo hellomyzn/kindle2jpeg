@@ -56,9 +56,10 @@
 
 ## 命名規則
 
-- 章ごとのPDFファイル名: `<BookName>_Chapter<N>.pdf`
-- Audio Overview出力ファイル名: `<BookName>_Chapter<N>_audio.m4a`
-- 要約出力ファイル名: `<BookName>_Chapter<N>_summary.md`
+- 章名: `ch00`〜`ch10`・`ch99`(前付け・索引奥付はそれぞれch00/ch99で固定、`EXCLUDED_CHAPTERS`として要約・Audio化の対象外)。1章が30枚を超える場合は`chNN-0`, `chNN-1`, ... のように分割する。
+- 章ごとのPDFファイル名: `<本名>_<章名>.pdf`(例: `本名_ch01.pdf`)
+- Audio Overview出力ファイル名: `<本名>_<章名>_audio.m4a`
+- 要約の生MD(footprints未整理時)ファイル名: `<本名>_<章名>_raw.md`
 
 ## Git規約
 
