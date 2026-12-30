@@ -12,14 +12,16 @@ graph TD
     D -->|Yes: 人間が手動で移動| E["00_screenshot/本名/01_approved/章名/"]
     D -->|No| C
     E -->|"make pdf (2回目: PDF化・ページ数検証)"| F["検証成功後: 元画像・00_pending/・01_approved/ を削除し 01_pdf/本名/ にPDFを生成"]
-    F -->|"make notebook-ingest (01_pdf/配下をバルク処理。ch00/ch99は対象外)"| G[NotebookLM ノートブック作成・ソース追加]
-    G -->|notebooklm ask --prompt-file| H[章ごとの要約]
+    F -->|"make notebook (select_book.pyで1冊選択。ch00/ch99は対象外)"| G[NotebookLM ノートブック作成・ソース追加]
+    G -->|notebooklm ask --prompt-file --json| H[章ごとの要約]
     G -->|notebooklm generate audio| I[Audio Overview]
-    H --> J["footprints の 020.reference/books/ へドロップ → organize-bookスキルで整理"]
-    I --> K["02_done/本名/audio/ に保存(Obsidianとは紐付けない)"]
-    J --> L["footprints の inbox/tasks/ へ「本を読む」タスク作成 → organize-taskスキルで整理"]
-    K --> M[処理済みの本を 02_done/ へ移動]
+    H --> J["footprints の 020.reference/books/ へドロップ → organize-bookワークフローで整理"]
+    I --> K["01_pdf/本名/audio/ に保存(Obsidianとは紐付けない)"]
+    J --> L["footprints の inbox/tasks/ へ「本を読む」タスク作成(既存ならスキップ) → organize-taskワークフローで整理"]
+    K --> M{全章完了?}
     L --> M
+    M -->|Yes| N[本のフォルダを 02_done/ へ移動]
+    M -->|No(クォータ制限等で中断)| O[再度 make notebook で未処理分から再開]
 ```
 
 詳細なフォルダ構成・各フェーズの仕様は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)、実現可能性の検証記録は[.steering/20261220-notebooklm-feasibility-check](../.steering/20261220-notebooklm-feasibility-check/requirements.md)を参照。初めてこのプロジェクトを操作する人向けの「いつ・誰が・何をするか」が分かる運用ワークフロー図は[docs/workflow.md](./workflow.md)を参照。
@@ -30,12 +32,13 @@ graph TD
 |---|---|---|
 | Kindleスクショ取得 | AppleScript(`screencapture`, System Events) | 実装済み(`kindle2jpeg.scpt`、`make screenshot`。保存先は`00_screenshot/<本名>/`) |
 | 章ごとの画像振り分け・PDF化 | Python(`pipeline/chapters_template.py`, `pipeline/build_chapter_pdfs.py`) + コンテナ内処理(`img2pdf`/`pypdf`) | 実装済み(`make pdf`に統合)。図解入門TCPIP(445枚・7章)で欠落・重複なし、画像枚数とPDFページ数の完全一致を確認済み。ページ数検証に成功した場合のみ元画像を削除する安全設計。章ごとの画像振り分けはClaude Codeによる自動検出を試したが精度が低く廃止し、常に人間が手動で仕分ける方式に変更(詳細: [.steering/20261220-pipeline-design/decisions.md](../.steering/20261220-pipeline-design/decisions.md)) |
-| ノートブック作成・ソース追加 | [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py)(非公式) | 検証済み(実データの18MB PDFで動作確認)。フェーズ2本体(`pipeline/notebooklm_runner.py`、`make notebook-ingest`)は未実装。`01_pdf/`をバルク処理し`02_done/`へ移動する想定。`ch00`/`ch99`は対象外 |
-| 要約生成(カスタムプロンプト) | `notebooklm-py` の `ask --prompt-file` | 検証済み。引用付きで内容を正確に反映した要約を取得できた |
-| Audio Overview生成(カスタム指示) | `notebooklm-py` の `generate audio` + `instructions` | 検証済み。日本語・短尺・カスタム指示で生成成功(`--wait`で完了検知) |
-| 要約の整理・保存 | footprintsの`.agents/skills/organize-book`スキル(既存) | footprints側に既存の仕組みあり。連携スクリプトは未実装 |
-| 「本を読む」タスク作成 | footprintsの`.agents/skills/organize-task`スキル(既存) + `inbox-book.md`テンプレート | footprints側に既存の仕組みあり。連携スクリプトは未実装 |
-| Audio Overviewの保存 | `notebooklm-py` の `download` | 検証済み。`02_done/<本名>/audio/`に保存し、Obsidianとは紐付けない |
+| ノートブック作成・ソース追加 | [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py)(非公式) | 実装済み(`pipeline/notebooklm_runner.py`、`make notebook`)。NotebookLMアカウントのトークン/クォータ制限により**1回の実行で1冊だけ**処理する(`pipeline/select_book.py`で対話的に選択)。`ch00`/`ch99`は対象外 |
+| 要約生成(カスタムプロンプト) | `notebooklm-py` の `ask --prompt-file --json` | 実装済み。`--json`を付けないと会話継続の案内文(`Continuing conversation...`等)が回答本体に混入するため`--json`で`answer`フィールドのみを取り出す(詳細: [.steering/20261230-notebooklm-ingest-pipeline/blockers.md](../.steering/20261230-notebooklm-ingest-pipeline/blockers.md))。`source add`直後は索引付けが非同期のため、`source wait`で索引完了を待ってから呼び出す |
+| Audio Overview生成(カスタム指示) | `notebooklm-py` の `generate audio` + `--prompt-file` | 実装済み。日本語・カスタム指示で生成(`--wait --timeout`で完了検知) |
+| 要約・AudioLM・TODOの冪等性チェック | `pipeline/notebooklm_runner.py` / `pipeline/footprints_organize.py` | 章ごとに要約(footprints上の生MDまたはorganize-book済みファイル)・Audio(ローカルファイル)の存在を個別に確認し、無いものだけ生成する。クォータ/レート制限を検知した場合は終了コード2で即座に打ち切り、次回実行時に未処理分から再開する |
+| 要約の整理・保存 | footprintsの`.agents/skills/organize-book`ワークフロー(`organize-books.md`) | 実装済み。`claude -p`でワークフロー本文をヘッドレス実行(SKILL.mdはスラッシュコマンドとして機能しないため使わない。詳細は上記blockers.md) |
+| 「本を読む」タスク作成 | footprintsの`.agents/skills/organize-task`ワークフロー(`organize-tasks.md`) + `inbox-book.md`テンプレート | 実装済み。タスクが既に存在する場合は重複作成しない(`task_already_exists`) |
+| Audio Overviewの保存 | `notebooklm-py` の `download audio <path> --force`(位置引数。`--output`オプションは存在しない) | 実装済み。`01_pdf/<本名>/audio/`に保存し、本のフォルダごと`02_done/`へ移動する際に一緒に移動する。Obsidianとは紐付けない |
 
 ## 実行環境: コンテナ + ホスト初回ログインのハイブリッド構成
 

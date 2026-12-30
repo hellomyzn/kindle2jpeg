@@ -31,21 +31,30 @@ flowchart TD
 - `make template`は既に`00_pending/`がある本に対しては何もしない(安全に再実行できる)。
 - `make pdf`は`00_pending/`が無い(=`make template`未実行)本に対してはエラーで案内する。
 
-## フェーズ2: 章PDF → NotebookLM要約・Audio Overview(未実装)
+## フェーズ2: 章PDF → NotebookLM要約・Audio Overview(実装済み)
+
+NotebookLMアカウントにはトークン/クォータ制限があり、バルク処理では最後まで完走できないため、**1回の実行で1冊だけ**処理する。本の選定はコマンド実行時に対話的に行う。
 
 ```mermaid
 flowchart TD
-    classDef todo fill:#f8d7da,stroke:#721c24,color:#000,stroke-dasharray: 4 3
+    classDef human fill:#fff3cd,stroke:#856404,color:#000
+    classDef auto fill:#d4edda,stroke:#155724,color:#000
 
-    O["01_pdf/本名/ にPDF一式がある状態"] --> P["🧑 make notebook-ingest(未実装)"]:::todo
-    P --> Q["🤖 NotebookLMノートブック作成・ソース追加\nch00・ch99は対象外"]:::todo
-    Q --> R["🤖 カスタムプロンプトで章ごとの要約を生成"]:::todo
-    Q --> S["🤖 カスタム指示でAudio Overviewを生成"]:::todo
-    R --> T["🤖 footprints 020.reference/booksへ要約を保存し\norganize-bookスキルで整理"]:::todo
-    S --> U["🤖 02_done/本名/audio/ に保存\nObsidianとは紐付けない"]:::todo
-    T --> V["🤖 「本を読む」タスクをinbox/tasksに作成し\norganize-taskスキルで整理"]:::todo
-    U --> W["処理済みの本を02_done/へ移動"]:::todo
-    V --> W
+    O["01_pdf/ に本が複数ある状態"] --> P["🧑 make notebook"]:::human
+    P --> P2["🧑 select_book.pyの一覧から処理する本を1冊選ぶ"]:::human
+    P2 --> Q["🤖 章ごとに要約・Audioが既にあるか確認し\n無いものだけノートブック作成・ソース追加\nch00・ch99は対象外"]:::auto
+    Q --> R["🤖 カスタムプロンプトで章ごとの要約を生成"]:::auto
+    Q --> S["🤖 カスタム指示でAudio Overviewを生成"]:::auto
+    R --> T["🤖 footprints 020.reference/booksへ要約を保存し\norganize-bookワークフローで整理"]:::auto
+    S --> U["🤖 01_pdf/本名/audio/ に保存\nObsidianとは紐付けない"]:::auto
+    T --> V{"🤖 「本を読む」タスクは既にある?"}:::auto
+    U --> V
+    V -->|"いいえ"| V2["🤖 inbox/tasksに作成し\norganize-taskワークフローで整理"]:::auto
+    V -->|"はい"| W
+    V2 --> W{"全章完了?"}
+    W -->|"はい"| X["処理済みの本を02_done/へ移動"]:::auto
+    W -->|"いいえ(クォータ制限等で中断)"| Y["🧑 再度 make notebook book=本名 を実行して再開"]:::human
 ```
 
-フェーズ2は起動方法(`make notebook-ingest`)とNotebookLM連携コマンド群の実現可能性のみ検証済みで、`pipeline/notebooklm_runner.py`本体・footprints連携スクリプトは未実装。プロンプト内容(要約用・Audio Overview用)の確定を待っている状態。
+- クォータ/レート制限を検知した場合は処理を打ち切り(終了コード2)、エラー扱いにせず案内メッセージを出す。完了済みの章(要約・Audioそれぞれ個別に判定)は再実行時にスキップされる。
+- 詳細な実装・実機検証での発見(CLIオプションの不具合、会話継続案内文の混入対策等)は[.steering/20261230-notebooklm-ingest-pipeline/](../.steering/20261230-notebooklm-ingest-pipeline/blockers.md)を参照。

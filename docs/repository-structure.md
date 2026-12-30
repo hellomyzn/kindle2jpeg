@@ -6,7 +6,7 @@
 kindle2jpeg/
 ├── CLAUDE.md                  # プロジェクトメモリ(本ルール)
 ├── README.md                  # kindle2jpeg.scptの使い方・ライセンス
-├── Makefile                   # 各コマンドの実行用(screenshot, pdf, notebooklm, notebook-ingest等)
+├── Makefile                   # 各コマンドの実行用(screenshot, pdf, notebooklm, notebook等)
 ├── kindle2jpeg.scpt           # Kindleスクショ自動取得(AppleScript)
 ├── Dockerfile                 # notebooklm-py実行用コンテナ
 ├── .gitignore
@@ -33,8 +33,10 @@ kindle2jpeg/
 │   ├── chapters_template.py    # フェーズ1-1: 章分けの手動仕分け用テンプレート(ch00/ch01/ch99ひな形)を作成(実装済み)
 │   ├── build_chapter_pdfs.py   # フェーズ1-2: 承認済み画像からPDF化・検証・削除(実装済み)
 │   ├── status.py               # make status: 本の処理状況を表示(実装済み)
-│   ├── notebooklm_runner.py    # フェーズ2: notebooklm-pyを呼び出すラッパー(未実装、`make notebook-ingest`から起動予定)
-│   └── prompts/                 # デフォルトの要約・Audio Overview用プロンプト(未作成)
+│   ├── notebooklm_runner.py    # フェーズ2(コンテナ内): notebooklm-pyを呼び出し要約・Audio生成(実装済み、`make notebook`から起動)
+│   ├── footprints_organize.py  # フェーズ2(ホスト側): footprints整理・TODO作成・02_done移動(実装済み)
+│   ├── select_book.py          # make notebookでbook=省略時に1冊選ばせる対話スクリプト(実装済み)
+│   └── prompts/                 # デフォルトの要約・Audio Overview用プロンプト(実装済み)
 │       ├── summary_prompt.txt
 │       └── audio_overview_prompt.txt
 └── src/
@@ -43,12 +45,16 @@ kindle2jpeg/
         │   ├── <本名>_Page<N>.jpg    # kindle2jpeg.scpt の出力(原本)
         │   ├── 00_pending/<章名>/    # 人間が原本を見ながら手動で仕分けた画像を置く場所(ch00/ch01/ch99はひな形として自動作成)
         │   └── 01_approved/<章名>/   # 人間が確認後、手動でここに移動(全章PDF化成功後、原本と合わせて削除される)
-        ├── 01_pdf/<本名>/            # ステージ2: 章PDF化完了・NotebookLM投入待ち(バルク処理対象)
+        ├── 01_pdf/<本名>/            # ステージ2: 章PDF化完了・NotebookLM投入待ち(make notebookで1冊ずつ処理)
         │   ├── <本名>_<章名>.pdf     # build_chapter_pdfs.pyが生成した最終的な章PDF
+        │   ├── audio/<本名>_<章名>_audio.m4a  # notebooklm_runner.pyが生成したAudio Overview
+        │   ├── .notebook_id          # (キャッシュ)本単位で使い回すNotebookLMノートブックID
+        │   ├── .author               # (キャッシュ)ch00から特定した著者名
+        │   ├── .sources/<章名>.id    # (キャッシュ)章ごとのNotebookLMソースID
         │   ├── summary_prompt.txt    # (任意)本別の要約プロンプト上書き
         │   └── audio_prompt.txt      # (任意)本別のAudio Overviewプロンプト上書き
-        └── 02_done/<本名>/           # ステージ3: NotebookLM投入完了
-            ├── <本名>_<章名>.pdf
+        └── 02_done/<本名>/           # ステージ3: 全章のNotebookLM投入完了(pdf/・audio/に整理される)
+            ├── pdf/<本名>_<章名>.pdf
             └── audio/
                 └── <本名>_<章名>_audio.m4a   # Audio Overview。Obsidianとは紐付けない
 ```
