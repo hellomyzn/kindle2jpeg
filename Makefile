@@ -51,21 +51,13 @@ build:
 
 template:
 	@if [ -z "$(book)" ]; then \
-		for d in src/kindle-screenshots/00_screenshot/*/; do \
+		for d in src/data/kindle-screenshots/00_screenshot/*/; do \
 			b=$$(basename "$$d"); \
 			echo "=== $$b ==="; \
 			$(MAKE) template book="$$b" || exit 1; \
 		done; \
 	else \
-		if [ ! -d "src/kindle-screenshots/00_screenshot/$(book)" ]; then \
-			echo "ERROR: 00_screenshot/$(book)/ が見つかりません。本の名前(book=)を確認してください。"; \
-			exit 1; \
-		fi; \
-		if [ -d "src/kindle-screenshots/00_screenshot/$(book)/00_pending" ]; then \
-			echo "NOTE: '$(book)' は既にテンプレート作成済みです(00_pending/ が存在します)。"; \
-		else \
-			python3 pipeline/chapters_template.py --book "$(book)"; \
-		fi; \
+		python3 -m cli.template_cli --book "$(book)"; \
 	fi
 
 .PHONY: pdf
