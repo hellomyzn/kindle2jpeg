@@ -26,12 +26,17 @@ make template book="本の名前"
 # 4. 仕分け済みの画像を章PDF化する
 make pdf book="本の名前"
 
-# 5. NotebookLMで要約・Audio Overviewを生成する(book=を省略すると未処理の本から対話的に選べる)
+# 5. NotebookLMで要約・Audio Overviewを生成する(book=を省略すると未処理の本から対話的に1冊選べる)
 make notebook
 
 # いつでも現在の進捗(各ステージの本の数、要約・Audio化の状況)を確認できる
 make status
 ```
+
+`book=` を省略した場合の挙動はコマンドによって異なります。
+
+* `make template` / `make pdf`: book= を省略すると、対象ディレクトリ配下の**すべての本をまとめて処理**します(バルク実行)。特定の1冊だけ処理したい場合は `book="本の名前"` を指定してください。
+* `make notebook`: book= を省略すると、未処理の本の一覧から**対話的に1冊だけ**選んで処理します(NotebookLMのクォータ制限のため、バルク処理はしません)。
 
 ---
 
