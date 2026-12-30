@@ -104,10 +104,10 @@ status: build
 
 # --- フェーズ2: 01_pdf/配下の章PDFをNotebookLMに投入し、要約・Audio Overviewを生成する ---
 # NotebookLMアカウントにはトークン/クォータ制限があり、バルク処理では最後まで
-# 完走できないため、book= を省略した場合は pipeline/select_book.py で対話的に
+# 完走できないため、book= を省略した場合は cli/select_book_cli.py で対話的に
 # 1冊だけ選ばせる(book=本の名前 で指定してスキップすることも可能)。
 # 3段階構成:
-#   1. (book=省略時) select_book.py で01_pdf/配下から処理する本を1冊選ぶ。
+#   1. (book=省略時) select_book_cli.py で01_pdf/配下から処理する本を1冊選ぶ。
 #   2. コンテナ内で notebooklm_runner.py --book "<本名>" を実行し、
 #      章ごとに「要約は既にあるか」「Audioは既にあるか」を確認したうえで
 #      無いものだけノートブック作成・要約生成・Audio Overview生成・ダウンロードを行う。
@@ -131,7 +131,7 @@ notebook: build
 	mkdir -p $(FOOTPRINTS_DIR)/obsidian/020.reference/books
 	@book="$(book)"; \
 	if [ -z "$$book" ]; then \
-		book=$$(python3 pipeline/select_book.py) || exit 1; \
+		book=$$(python3 -m cli.select_book_cli) || exit 1; \
 	fi; \
 	echo "=== $$book を処理します ==="; \
 	mkdir -p "src/logs/$$book"; \
