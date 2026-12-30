@@ -103,7 +103,7 @@ status: build
 #      直接ドロップする。クォータ/レート制限を検知した場合は終了コード2で打ち切り、
 #      次回実行時に未処理分から再開できるようにする。
 #   3. 終了コードが0(全章完了)の場合のみ、ホスト側(コンテナの外)で
-#      footprints_organize.py --book "<本名>" を実行し、organize-book/organize-task
+#      cli.footprints_organize_cli --book "<本名>" を実行し、organize-book/organize-task
 #      スキルをヘッドレスのclaude CLIで呼び出してタグ付け・リネーム・
 #      「本を読む」タスク作成(既存なら作成をスキップ)・02_done/への移動まで行う。
 #      organize-book/organize-taskはBashでPythonスクリプトを実行するためAllow
@@ -112,7 +112,7 @@ status: build
 # ログ: コンソールには進捗(章の開始・スキップ・完了・失敗)のみを表示し、
 # 実行した notebooklm/claude -p コマンドの詳細・stdout/stderr全文は
 # src/data/logs/<本名>/<タイムスタンプ>.log にのみ記録する(ルールはdocs/development-guidelines.md参照)。
-# cli.notebook_ingest_cli・footprints_organize.pyの両方が同じログファイルに追記する。
+# cli.notebook_ingest_cli・cli.footprints_organize_cliの両方が同じログファイルに追記する。
 .PHONY: notebook
 notebook: build
 	mkdir -p $(NOTEBOOKLM_HOST_HOME)
@@ -125,7 +125,7 @@ notebook: build
 	mkdir -p "src/data/logs/$$book"; \
 	log_file="src/data/logs/$$book/$$(date +%Y%m%d_%H%M%S).log"; \
 	echo "(詳細ログ: $$log_file)"; \
-	python3 pipeline/footprints_organize.py --book "$$book" --budget $(organize_budget) --log-file "$$log_file" --ensure-task || exit 1; \
+	python3 -m cli.footprints_organize_cli --book "$$book" --budget $(organize_budget) --log-file "$$log_file" --ensure-task || exit 1; \
 	docker run --rm \
 		-v $(PWD):/workspace \
 		-v $(FOOTPRINTS_DIR)/obsidian/020.reference/books:/footprints-books \
@@ -140,4 +140,4 @@ notebook: build
 	elif [ $$status -ne 0 ]; then \
 		exit $$status; \
 	fi; \
-	python3 pipeline/footprints_organize.py --book "$$book" --budget $(organize_budget) --log-file "$$log_file"
+	python3 -m cli.footprints_organize_cli --book "$$book" --budget $(organize_budget) --log-file "$$log_file"
