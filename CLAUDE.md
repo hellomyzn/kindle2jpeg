@@ -57,11 +57,11 @@
 1. `.steering/[YYYYMMDD]-[作業タイトル]/` を作成
 2. `requirements.md` → `design.md` → `tasklist.md` の順に作成(大きな方針転換を伴う場合は都度確認を挟む)
 3. 変更が`docs/`の恒久的な方針に影響する場合は該当ファイルを更新
-4. `develop`から`feature/[YYYYMMDD]-[作業タイトル]`ブランチを作成する(steeringディレクトリ名とブランチ名を一致させ、追跡しやすくする。ブランチ運用の詳細は[development-guidelines.md](./docs/development-guidelines.md)「Git規約」参照)
+4. `main`から`feature/[YYYYMMDD]-[作業タイトル]`ブランチを作成する(steeringディレクトリ名とブランチ名を一致させ、追跡しやすくする。ブランチ運用の詳細は[development-guidelines.md](./docs/development-guidelines.md)「Git規約」参照。`develop`は廃止し`main`/`feature`の2ブランチ運用とする、2026-12-31)
 5. `tasklist.md` に基づいて実装・検証を進める(コミットは小さく区切り、1コミット=1変更の粒度を保つ)
-6. 実装完了後、`feature/[YYYYMMDD]-[作業タイトル]` → `develop`へのPull Requestを作成する
+6. 実装完了後、`feature/[YYYYMMDD]-[作業タイトル]` → `main`へのPull Requestを作成する
 7. 実装したエージェントとは別のエージェント(fork不可。独立した視点を保つため新規セッションで起動する)で`.claude/skills/pr-review/SKILL.md`(`/pr-review`)を実行し、PRをレビューする
-8. レビューの指摘に対応し、問題が無くなった時点で`develop`にマージする。`develop`→`main`へのマージは別途ユーザーが判断するタイミングで行う(都度確認する)
+8. レビューの指摘に対応し、問題が無くなった時点で`main`にマージする。`main`へのマージはユーザー自身が判断・実行する(都度確認する。AIが自動でマージしない)
 
 上記4・6のブランチ作成・PR作成は、このワークフロー自体が事前承認された標準プロセスであるため、都度確認を挟まずに進めてよい。ただし`main`ブランチへのマージ・push、および`force push`等の破壊的操作は、本ルールでは事前承認されない(都度確認する)。
 

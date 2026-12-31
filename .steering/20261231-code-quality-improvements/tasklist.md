@@ -30,3 +30,5 @@
   1. `.githooks/pre-commit`(Gitネイティブ、誰がコミットしても効く。`git config core.hooksPath .githooks`の手動有効化が必要)
   2. `.claude/settings.json`のhooks(PostToolUse `Edit|Write`→`post-edit-format.sh`で自動整形、PreToolUse `Bash`→`pre-commit-gate.sh`で`git commit`時に層1を呼び出してブロック)。両方ともライブでの発火(PostToolUseはscratchファイルの実整形、PreToolUseはsentinelファイルへの書き込み)で動作確認済み。
   - この過程でセッション内の変更ファイル(claude_cli_repository.py等5件+新規テスト19件)に`ruff format`/`ruff check --fix`を適用済み(import順序・フォーマットのみ、ロジック変更なし。適用後124件のテストが引き続き全てパスすることを確認)。既存の未変更ファイル(36件)は意図的に未整形のまま(導入時の無関係な大規模差分を避けるため。触れない限りゲートはブロックしない設計)。
+- PR #12(feature→develop)・#14(develop→main)としてマージ完了。レビュー指摘(ruffバージョン未固定・`git commit`判定の誤検知・xargsの単語分割)はPR #12内で修正済み。レビューの基準は後から`.claude/skills/pr-review/SKILL.md`に集約(PR #15、feature→mainへ直接マージ)。
+- **ブランチ戦略をmain/develop/featureの3つからmain/featureの2つに簡素化**(個人開発には`develop`が冗長との判断)。`develop`ブランチは削除(ローカル・リモート両方)。今後の`feature/*`は`main`から分岐し、`main`へ直接PRを出す。`CLAUDE.md`「開発プロセス」・`docs/development-guidelines.md`「ブランチ戦略」を更新。
