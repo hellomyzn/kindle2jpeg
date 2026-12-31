@@ -30,6 +30,7 @@ Audio生成の待ち時間によって全体の処理がブロックされなく
 廃止した(開始・完了のログのみに簡略化)。より洗練された「要約用1行+Audio用1行」の同時表示は
 必要になれば別途対応する。
 """
+
 from __future__ import annotations
 
 import logging
@@ -48,7 +49,7 @@ from models.exceptions import NotebookNotFound, QuotaExceeded
 from models.generation_result import ChapterOutcome, ChapterStatus, GenerationResult
 from repositories.cache_repository import CacheRepository
 from repositories.footprints_repository import FootprintsRepository
-from repositories.notebooklm_cli_repository import NotebooklmCliRepository
+from repositories.notebooklm_cli_repository import NotebooklmCliPort, NotebooklmCliRepository
 from repositories.pdf_repository import PdfRepository
 from repositories.prompt_repository import PromptRepository
 
@@ -58,7 +59,7 @@ class NotebookIngestService:
         self,
         pdf_repo: PdfRepository | None = None,
         cache_repo: CacheRepository | None = None,
-        notebooklm_repo: NotebooklmCliRepository | None = None,
+        notebooklm_repo: NotebooklmCliPort | None = None,
         prompt_repo: PromptRepository | None = None,
         footprints_repo: FootprintsRepository | None = None,
         logger: logging.Logger | None = None,
@@ -135,15 +136,12 @@ class NotebookIngestService:
 
         if summary_stop_event.is_set() or audio_stop_event.is_set():
             self._logger.info(
-                "NOTE: しばらく待ってから再度 make notebook を実行すると、"
-                "完了済みの分はスキップして再開します。"
+                "NOTE: しばらく待ってから再度 make notebook を実行すると、完了済みの分はスキップして再開します。"
             )
             with results_lock:
                 outcomes = [results[c.name] for c in chapters if c.name in results]
                 quota_message = quota_holder[0] if quota_holder else ""
-            return GenerationResult(
-                book=book, status="quota_exceeded", chapters=outcomes, quota_message=quota_message
-            )
+            return GenerationResult(book=book, status="quota_exceeded", chapters=outcomes, quota_message=quota_message)
 
         with results_lock:
             outcomes = [results[c.name] for c in chapters]
@@ -259,12 +257,8 @@ class NotebookIngestService:
                 author = self._get_or_detect_author(book)
 
                 summary_prompt_path = self._prompt_repo.resolve(book, name, "summary")
-                prompt_text = self._build_summary_prompt(
-                    book, name, summary_prompt_path.read_text(encoding="utf-8")
-                )
-                with tempfile.NamedTemporaryFile(
-                    "w", suffix=".txt", delete=False, encoding="utf-8"
-                ) as tmp:
+                prompt_text = self._build_summary_prompt(book, name, summary_prompt_path.read_text(encoding="utf-8"))
+                with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as tmp:
                     tmp.write(prompt_text)
                     tmp_prompt_path = Path(tmp.name)
                 try:
@@ -289,9 +283,15 @@ class NotebookIngestService:
             return
 
         if need_audio:
-            audio_queue.put(AudioJob(
-                chapter=name, index=index, total=total, source_id=main_source_id, prompt_path=audio_prompt_path,
-            ))
+            audio_queue.put(
+                AudioJob(
+                    chapter=name,
+                    index=index,
+                    total=total,
+                    source_id=main_source_id,
+                    prompt_path=audio_prompt_path,
+                )
+            )
         else:
             self._logger.info(f"  {name} {progress}: 完了")
             with results_lock:
@@ -327,9 +327,7 @@ class NotebookIngestService:
                 with results_lock:
                     if not quota_holder:
                         quota_holder.append(str(e))
-                self._logger.info(
-                    f"  {name} {progress}: クォータ/レート制限を検知したため処理を打ち切ります: {e}"
-                )
+                self._logger.info(f"  {name} {progress}: クォータ/レート制限を検知したため処理を打ち切ります: {e}")
                 continue
             except subprocess.CalledProcessError as e:
                 self._logger.warning(
@@ -351,13 +349,17 @@ class NotebookIngestService:
                 results[name] = ChapterOutcome(chapter=name, status=ChapterStatus.COMPLETED)
 
     def _generate_and_download_audio(
-        self, book: str, chapter: str, progress: str, source_id: str, prompt_path: Path,
+        self,
+        book: str,
+        chapter: str,
+        progress: str,
+        source_id: str,
+        prompt_path: Path,
     ) -> None:
         label = f"{chapter} {progress}"
         task_id = self._notebooklm_repo.start_generate_audio(prompt_path, source_id)
         self._logger.info(
-            f"  {label}: Audio Overview生成を開始しました"
-            f"(最大{AUDIO_TIMEOUT_SECONDS // 60}分程度かかる場合があります)"
+            f"  {label}: Audio Overview生成を開始しました(最大{AUDIO_TIMEOUT_SECONDS // 60}分程度かかる場合があります)"
         )
 
         start = time.monotonic()
@@ -365,22 +367,25 @@ class NotebookIngestService:
             elapsed = time.monotonic() - start
             if elapsed > AUDIO_TIMEOUT_SECONDS:
                 raise subprocess.CalledProcessError(
-                    1, ["notebooklm", "artifact", "poll", task_id],
-                    "", "timeout waiting for audio generation",
+                    1,
+                    ["notebooklm", "artifact", "poll", task_id],
+                    "",
+                    "timeout waiting for audio generation",
                 )
 
             poll = self._notebooklm_repo.poll_artifact(task_id)
             status = poll["status"]
             if status == "completed":
-                self._logger.info(
-                    f"  {label}: Audio Overview生成が完了しました(所要約{int(elapsed // 60)}分)"
-                )
+                self._logger.info(f"  {label}: Audio Overview生成が完了しました(所要約{int(elapsed // 60)}分)")
                 break
             if status in ("failed", "rate_limited"):
                 if status == "rate_limited":
                     raise QuotaExceeded(str(poll)[:500])
                 raise subprocess.CalledProcessError(
-                    1, ["notebooklm", "artifact", "poll", task_id], str(poll), "",
+                    1,
+                    ["notebooklm", "artifact", "poll", task_id],
+                    str(poll),
+                    "",
                 )
             time.sleep(AUDIO_POLL_INTERVAL_SECONDS)
 

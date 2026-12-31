@@ -6,6 +6,7 @@
 SKILL.mdが参照しているワークフロー本体ファイルの本文のみを渡す
 (詳細: .steering/20261230-notebooklm-ingest-pipeline/blockers.md・decisions.md)。
 """
+
 from __future__ import annotations
 
 import json
@@ -14,6 +15,7 @@ import re
 import subprocess
 import time
 from pathlib import Path
+from typing import Protocol
 
 from common.config import CLAUDE_ALLOWED_TOOLS, CLAUDE_DISALLOWED_TOOLS, FOOTPRINTS_ROOT
 
@@ -24,6 +26,19 @@ from common.config import CLAUDE_ALLOWED_TOOLS, CLAUDE_DISALLOWED_TOOLS, FOOTPRI
 _RESULTS_JSON_PATTERN = re.compile(r"\{.*\}", re.DOTALL)
 
 
+class ClaudeCliPort(Protocol):
+    """`claude -p`(ヘッドレス実行)への境界。
+
+    CLIの出力形式変更に影響されうる外部依存であることを明示し、
+    差し替え・モック化しやすくするためのPort(docs/development-guidelines.md参照)。
+    """
+
+    def run_workflow(self, intro: str, workflow_path: Path, budget: float) -> bool: ...
+    def run_organize_books_workflow(
+        self, intro: str, workflow_path: Path, budget: float
+    ) -> tuple[bool, list[dict]]: ...
+
+
 class ClaudeCliRepository:
     def __init__(self, logger: logging.Logger | None = None, cwd: Path | None = None):
         self._logger = logger or logging.getLogger("footprints_organize")
@@ -32,19 +47,27 @@ class ClaudeCliRepository:
     def _run_claude(self, intro: str, workflow_path: Path, budget: float) -> tuple[bool, str]:
         prompt = f"{intro}\n\n{workflow_path.read_text(encoding='utf-8')}"
         cmd = [
-            "claude", "-p", prompt,
-            "--allowedTools", CLAUDE_ALLOWED_TOOLS,
-            "--disallowedTools", CLAUDE_DISALLOWED_TOOLS,
-            "--max-budget-usd", str(budget),
+            "claude",
+            "-p",
+            prompt,
+            "--allowedTools",
+            CLAUDE_ALLOWED_TOOLS,
+            "--disallowedTools",
+            CLAUDE_DISALLOWED_TOOLS,
+            "--max-budget-usd",
+            str(budget),
             "--verbose",
         ]
-        self._logger.debug("$ claude -p \"<%s>\" --max-budget-usd %s", workflow_path.name, budget)
+        self._logger.debug('$ claude -p "<%s>" --max-budget-usd %s', workflow_path.name, budget)
         start = time.monotonic()
         result = subprocess.run(cmd, cwd=self._cwd, capture_output=True, text=True)
         duration = time.monotonic() - start
         self._logger.debug(
             "  exit=%d (%.1fs) stdout=%s stderr=%s",
-            result.returncode, duration, result.stdout.strip(), result.stderr.strip(),
+            result.returncode,
+            duration,
+            result.stdout.strip(),
+            result.stderr.strip(),
         )
         if result.returncode != 0:
             self._logger.warning("  FAILED: %s", result.stderr.strip()[:1000])
