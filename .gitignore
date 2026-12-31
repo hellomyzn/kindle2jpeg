@@ -9,6 +9,7 @@ master_token.json
 venv/
 __pycache__/
 *.pyc
+.coverage
 
 # Kindleスクリーンショット・章PDF・生成物(個人データ、Git管理対象外)
 src/python/data/kindle-screenshots/
@@ -22,3 +23,6 @@ src/python/data/logs/
 
 # macOS
 .DS_Store
+
+# 個人の作業スタイル設定(docs/development-guidelines.mdの「AIエージェント運用」参照、Git管理対象外)
+CLAUDE.local.md

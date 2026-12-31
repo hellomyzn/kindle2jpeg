@@ -70,6 +70,9 @@ graph TD
 - **非同期処理**: Audio Overview生成には数分かかる。`--wait`オプションでポーリング待機する。
 - **1ノートブックあたりAudio Overviewの扱い**: NotebookLM Enterprise APIのドキュメントでは「ノートブックにつきAudio Overviewは1つまで」という制約が明記されている。`notebooklm-py`(非公式)でも同様の制約があるか未検証(要確認)。章ごとにノートブックを分ければ実質問題にならない想定。
 - **利用規約リスク**: 非公式ライブラリの利用はGoogleの利用規約上グレーゾーン。個人の軽量な利用に留める。
+- **料金/レート制限の把握**: 外部API・CLIを使う箇所は、無料枠を超えないよう上限を実装側にも反映する(`CLAUDE.md`「注意事項」参照)。現状把握している範囲:
+  - `notebooklm-py`(無料・非公式): 明示的な課金は無いが、NotebookLMアカウント側のトークン/クォータ制限がある(1回の実行で1冊だけ処理する設計・Audio Overview同時実行1件までの制約はこの制限の実機確認に基づく、[development-guidelines.md](./development-guidelines.md)「並列化の方針」参照)。正確なクォータ値(回数・時間窓)はGoogle非公開のため未確定。クォータ超過を検知した場合は処理を打ち切り、再実行で再開する方式で対処している。
+  - `claude -p`(Claude Code CLI、`footprints_organize_service.py`経由): 呼び出しごとに`--max-budget-usd`で予算上限を明示している(`Makefile`の`organize_budget`、デフォルト値あり)。無料枠ではなく実費が発生しうるため、上限フラグを外さないこと。
 
 ## 公式APIとの比較(採用しない理由)
 

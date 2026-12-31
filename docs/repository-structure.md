@@ -4,13 +4,26 @@
 
 ```
 kindle2jpeg/
-├── CLAUDE.md                  # プロジェクトメモリ(本ルール)
+├── CLAUDE.md                  # プロジェクトメモリ(本ルール、リポジトリ共有)
+├── CLAUDE.local.md            # 個人の作業スタイル設定(Git管理対象外。docs/development-guidelines.md「AIエージェント運用」参照)
+├── CLAUDE.local.md.example    # 上記のテンプレート(コミット対象。.env/.env.exampleと同じ構成)
+├── .claude/
+│   ├── settings.json          # Claude Codeのhooks設定(品質ゲート。docs/development-guidelines.md「品質ゲート」参照)
+│   ├── hooks/
+│   │   ├── post-edit-format.sh    # PostToolUse: 編集・作成された.pyをruff formatで自動整形
+│   │   └── pre-commit-gate.sh     # PreToolUse: git commit実行前に.githooks/pre-commitと同じゲートを通す
+│   └── skills/                # プロジェクト固有のSkills(カスタムスラッシュコマンド)
+│       ├── write-tests/SKILL.md       # 本プロジェクトのテスト方針に沿ったテスト生成Skill
+│       ├── tech-debt-review/SKILL.md  # 設計レビュー・リファクタリング候補・テスト戦略・技術的負債の棚卸し
+│       └── dependency-audit/SKILL.md  # 依存ライブラリのバージョン・CVE点検
+├── .githooks/
+│   └── pre-commit             # Gitネイティブのpre-commitフック(誰がコミットしても効く層。core.hooksPathの設定は手動)
 ├── README.md                  # kindle2jpeg.scptの使い方・ライセンス
-├── Makefile                   # 各コマンドの実行用(screenshot, template, pdf, status, notebook, notebooklm, test等)
+├── Makefile                   # 各コマンドの実行用(screenshot, template, pdf, status, notebook, notebooklm, test, lint, format等)
 ├── .env                       # 設定値の実体(Git管理対象外)。Pythonパイプラインとkindle2jpeg.scptが共用する単一ファイル
 ├── .env.example               # 上記のデフォルト値付きテンプレート(コミット対象)
 ├── docker-compose.yml         # notebooklm-py実行用コンテナのビルド・起動定義(infra/Dockerfileを参照)
-├── pyproject.toml             # pytest設定([tool.pytest.ini_options]、testpaths=src/python/tests)
+├── pyproject.toml             # pytest設定([tool.pytest.ini_options])・カバレッジ設定([tool.coverage.*]、fail_under=80)・lint/format設定([tool.ruff])
 ├── .gitignore
 ├── docs/                      # 永続的ドキュメント
 │   ├── product-requirements.md
