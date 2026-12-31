@@ -3,10 +3,10 @@
 write_summary_markdown()がch00/ch99(除外対象の章)を拒否することを固定化する
 (Issue #8: 将来の呼び出し元の判定ミスに関わらず、書き込み直前でも検査する)。
 """
+
 from __future__ import annotations
 
 import pytest
-
 from repositories.footprints_repository import FootprintsRepository
 
 
@@ -45,10 +45,7 @@ def test_find_organized_path_tolerates_whitespace_difference_in_title(tmp_path) 
     organized_dir.mkdir(parents=True)
     organized_file = organized_dir / "20261230_some-slug-ch01.md"
     organized_file.write_text(
-        "---\n"
-        "title: 現役CTOが教えるAI仕様駆動開発 AIエージェント開発の新常識\n"
-        "chapter: ch01\n"
-        "---\n\n本文\n",
+        "---\ntitle: 現役CTOが教えるAI仕様駆動開発 AIエージェント開発の新常識\nchapter: ch01\n---\n\n本文\n",
         encoding="utf-8",
     )
 
@@ -73,7 +70,8 @@ def test_find_organized_path_tolerates_nfc_nfd_difference_in_title(tmp_path) -> 
     organized_dir.mkdir(parents=True)
     organized_file = organized_dir / "20261230_some-slug-ch01.md"
     organized_file.write_text(
-        f"---\ntitle: {book_nfc}\nchapter: ch01\n---\n\n本文\n", encoding="utf-8",
+        f"---\ntitle: {book_nfc}\nchapter: ch01\n---\n\n本文\n",
+        encoding="utf-8",
     )
 
     path = repo.find_organized_path(book_nfd, "ch01")

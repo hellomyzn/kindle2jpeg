@@ -19,6 +19,7 @@ organize-task は対象ディレクトリ直下の未整理ファイルを全件
 本サービスの呼び出しとは無関係な未整理タスクが他にあれば、それも一緒に整理される
 (仕様通りの正常動作。詳細: .steering/20261230-notebooklm-ingest-pipeline/decisions.md)。
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,7 +29,7 @@ from pathlib import Path
 from common.config import BOOKS_DIR, FOOTPRINTS_ROOT, ORGANIZE_BOOKS_WORKFLOW, ORGANIZE_TASKS_WORKFLOW, TASKS_DIR
 from models.organize_result import OrganizeResult
 from models.task_document import build_task_draft_text
-from repositories.claude_cli_repository import ClaudeCliRepository
+from repositories.claude_cli_repository import ClaudeCliPort, ClaudeCliRepository
 from repositories.done_repository import DoneRepository
 from repositories.footprints_repository import FootprintsRepository
 from repositories.pdf_repository import PdfRepository
@@ -40,7 +41,7 @@ class FootprintsOrganizeService:
         pdf_repo: PdfRepository | None = None,
         done_repo: DoneRepository | None = None,
         footprints_repo: FootprintsRepository | None = None,
-        claude_repo: ClaudeCliRepository | None = None,
+        claude_repo: ClaudeCliPort | None = None,
         logger: logging.Logger | None = None,
     ):
         self._pdf_repo = pdf_repo or PdfRepository()
@@ -61,7 +62,9 @@ class FootprintsOrganizeService:
         タスクを先に作ることで、ユーザーが処理開始時点からTODOリストで進捗を追えるようにする。
         既にタスクがあれば何もしない(冪等)。
         """
-        book = unicodedata.normalize("NFC", book)  # 詳細: notebook_ingest_service.ingest()と同様(Issue #9のフォローアップ)
+        book = unicodedata.normalize(
+            "NFC", book
+        )  # 詳細: notebook_ingest_service.ingest()と同様(Issue #9のフォローアップ)
         book_dir = self._pdf_repo.book_dir(book)
         if not book_dir.is_dir():
             return OrganizeResult(book=book, status="not_found", book_dir=book_dir)
@@ -75,7 +78,10 @@ class FootprintsOrganizeService:
             return OrganizeResult(book=book, status="task_already_exists", task_path=existing)
 
         draft_text = build_task_draft_text(
-            book, chapters, {}, self._footprints_repo.read_inbox_book_template(),
+            book,
+            chapters,
+            {},
+            self._footprints_repo.read_inbox_book_template(),
         )
         self._footprints_repo.write_task_draft(book, draft_text)
 
@@ -91,7 +97,9 @@ class FootprintsOrganizeService:
         return OrganizeResult(book=book, status="task_created")
 
     def organize(self, book: str, budget: float) -> OrganizeResult:
-        book = unicodedata.normalize("NFC", book)  # 詳細: notebook_ingest_service.ingest()と同様(Issue #9のフォローアップ)
+        book = unicodedata.normalize(
+            "NFC", book
+        )  # 詳細: notebook_ingest_service.ingest()と同様(Issue #9のフォローアップ)
         book_dir = self._pdf_repo.book_dir(book)
         if not book_dir.is_dir():
             return OrganizeResult(book=book, status="not_found", book_dir=book_dir)
@@ -106,9 +114,7 @@ class FootprintsOrganizeService:
         if not summary_ready:
             return OrganizeResult(book=book, status="no_done_chapters")
 
-        has_unorganized = any(
-            self._footprints_repo.raw_summary_path(book, c).exists() for c in summary_ready
-        )
+        has_unorganized = any(self._footprints_repo.raw_summary_path(book, c).exists() for c in summary_ready)
         # organize_book.pyが返す構造化JSON(original_pathのファイル名→new_path)。
         # LLMがtitleを打ち直すことで表記が揺れても(実機で確認: 半角スペース挿入)
         # 影響を受けないよう、可能な場合はこちらを優先してsummary_pathsを組み立てる。
@@ -156,15 +162,17 @@ class FootprintsOrganizeService:
             if changed:
                 self._footprints_repo.write_task_document(existing_task_path, document)
                 self._logger.info(
-                    f"NOTE: 「{book}」を読むタスクを更新しました"
-                    f"({existing_task_path.relative_to(FOOTPRINTS_ROOT)})"
+                    f"NOTE: 「{book}」を読むタスクを更新しました({existing_task_path.relative_to(FOOTPRINTS_ROOT)})"
                 )
             else:
                 self._logger.info(f"NOTE: 「{book}」を読むタスクは既に最新です(更新なし)")
         else:
             # `--ensure-task`が実行されていない場合のフォールバック。
             draft_text = build_task_draft_text(
-                book, chapters, summary_paths, self._footprints_repo.read_inbox_book_template(),
+                book,
+                chapters,
+                summary_paths,
+                self._footprints_repo.read_inbox_book_template(),
             )
             self._footprints_repo.write_task_draft(book, draft_text)
 

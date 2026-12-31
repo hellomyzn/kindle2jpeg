@@ -3,3 +3,29 @@ testpaths = ["src/python/tests"]
 pythonpath = ["src/python"]
 python_files = ["test_*.py"]
 addopts = "-ra"
+
+[tool.coverage.run]
+source = ["src/python"]
+# cli/*はargparse定義とmain()のみの薄いレイヤーで、--helpの手動確認で足りるためテスト対象外
+# (docs/development-guidelines.mdのテスト方針に明記)。tests/*自体も計測対象から除く。
+omit = [
+    "*/cli/*",
+    "*/tests/*",
+]
+
+[tool.coverage.report]
+fail_under = 80
+exclude_also = [
+    "if __name__ == .__main__.:",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"
+extend-exclude = ["src/python/data"]
+
+[tool.ruff.lint]
+# E/W=pycodestyle, F=pyflakes, I=isort。過剰に厳格なルール(BLE/PLW/SIM/FURB等)やEXE001
+# (実行ファイルではないモジュールにも慣習でshebangを付けているため誤検知する)は入れない。
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]  # 日本語の長いコメント・docstringがあるため行長は強制しない(フォーマッタに任せる)

@@ -9,9 +9,28 @@ FOOTPRINTS_DIR := $(HOME)/projects/footprints
 export PYTHONPATH := $(PWD)/src/python
 
 # --- テスト(ユニット・サービス層。pyproject.tomlのtestpaths=src/python/testsを参照) ---
+# カバレッジ80%未満ならmake test自体が失敗する(pyproject.tomlのfail_under、要pytest-cov)。
 .PHONY: test
 test:
-	python3 -m pytest
+	python3 -m pytest --cov --cov-report=term-missing
+
+# --- 品質ゲート(lint/format。pyproject.tomlの[tool.ruff]参照、要ruff) ---
+.PHONY: lint
+lint:
+	python3 -m ruff check src/python
+
+.PHONY: format
+format:
+	python3 -m ruff format src/python
+
+.PHONY: format-check
+format-check:
+	python3 -m ruff format --check src/python
+
+# lint/format-check/testをまとめて実行する(pre-commitフックは変更ファイルのみ対象にするが、
+# こちらはリポジトリ全体に対して手動で確認したい時に使う)。
+.PHONY: check
+check: lint format-check test
 
 .PHONY: screenshot
 screenshot:
