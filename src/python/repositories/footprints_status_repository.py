@@ -7,13 +7,13 @@
 意図的に分離している。書き込み能力を持つリポジトリに、読み取り専用の
 ダッシュボード表示が依存しないようにするため。
 """
+
 from __future__ import annotations
 
 import re
 from pathlib import Path
 
 import yaml
-
 from common.config import FOOTPRINTS_ROOT
 
 FILENAME_RE = re.compile(r"^\d{8}_(.+?)(?:-ch\d+)?\.md$")

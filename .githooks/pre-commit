@@ -1,0 +1,25 @@
+#!/bin/sh
+# ローカル品質ゲート(docs/development-guidelines.md「品質ゲート」参照)。
+# Claude Codeのhooks(.claude/settings.json)を経由しない、人間による直接のコミットにも効く。
+#
+# 有効化(初回のみ、各自手動で実行。git configを自動変更しないため手動設定が必要):
+#   git config core.hooksPath .githooks
+set -e
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT"
+
+STAGED_PY=$(git diff --cached --name-only --diff-filter=ACM -- '*.py' || true)
+
+if [ -n "$STAGED_PY" ]; then
+    echo "==> ruff check (staged Python files)"
+    echo "$STAGED_PY" | xargs python3 -m ruff check
+
+    echo "==> ruff format --check (staged Python files)"
+    echo "$STAGED_PY" | xargs python3 -m ruff format --check
+fi
+
+echo "==> make test (pytest, カバレッジ80%以上必須)"
+make test
+
+echo "pre-commit: OK"

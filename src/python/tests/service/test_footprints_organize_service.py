@@ -5,6 +5,7 @@
 完全に独立した、footprints_organize_service.py自身によるファイルシステムの
 実地検査("summary_exists()"と"has_audio()"を都度チェック)で担保されている。
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -23,13 +24,17 @@ def chapters(names):
 
 def make_service(pdf_repo, footprints_repo, done_repo=None, claude_repo=None):
     import logging
+
     logger = logging.getLogger("test_footprints_organize_service")
     logger.handlers.clear()
     logger.addHandler(logging.NullHandler())
     logger.setLevel(logging.INFO)
     return FootprintsOrganizeService(
-        pdf_repo=pdf_repo, done_repo=done_repo or MagicMock(), footprints_repo=footprints_repo,
-        claude_repo=claude_repo or MagicMock(), logger=logger,
+        pdf_repo=pdf_repo,
+        done_repo=done_repo or MagicMock(),
+        footprints_repo=footprints_repo,
+        claude_repo=claude_repo or MagicMock(),
+        logger=logger,
     )
 
 
@@ -174,15 +179,18 @@ def test_organize_book_json_result_is_used_instead_of_title_search() -> None:
     footprints_repo.read_task_document.return_value = MagicMock(update_chapters=MagicMock(return_value=False))
 
     claude_repo = MagicMock()
-    claude_repo.run_organize_books_workflow.return_value = (True, [
-        {
-            "status": "success",
-            "original_path": "本_ch01_raw.md",
-            "new_path": "obsidian/020.reference/books/2026/12/x.md",
-            "title": "本 (表記が少し違う)",
-            "chapter": "ch01",
-        },
-    ])
+    claude_repo.run_organize_books_workflow.return_value = (
+        True,
+        [
+            {
+                "status": "success",
+                "original_path": "本_ch01_raw.md",
+                "new_path": "obsidian/020.reference/books/2026/12/x.md",
+                "title": "本 (表記が少し違う)",
+                "chapter": "ch01",
+            },
+        ],
+    )
 
     done_repo = MagicMock()
     done_repo.move_to_done.return_value = Path("/fake/done/本")
@@ -192,6 +200,129 @@ def test_organize_book_json_result_is_used_instead_of_title_search() -> None:
 
     assert result.status == "moved_to_done"
     footprints_repo.find_organized_path.assert_not_called()
+
+
+def test_ensure_task_returns_not_found_when_book_dir_missing() -> None:
+    # 異常系: 01_pdf/<book>/自体が無い。
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = False
+
+    service = make_service(pdf_repo, MagicMock())
+    result = service.ensure_task("本", 2.0)
+
+    assert result.status == "not_found"
+    assert result.exit_code == 1
+
+
+def test_ensure_task_returns_no_target_chapters_when_only_excluded_chapters() -> None:
+    # 境界値: ch00/ch99のみ、またはPDFが1枚も無い。
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = []
+
+    service = make_service(pdf_repo, MagicMock())
+    result = service.ensure_task("本", 2.0)
+
+    assert result.status == "no_target_chapters"
+    assert result.exit_code == 0
+
+
+def test_ensure_task_skips_when_task_already_exists() -> None:
+    # 正常系: 既にタスクがあれば、下書き作成・claude呼び出しを一切行わない(冪等)。
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01"])
+
+    footprints_repo = MagicMock()
+    existing_task_path = FOOTPRINTS_ROOT / "obsidian" / "070.inbox" / "075.tasks" / "t.md"
+    footprints_repo.find_task_path.return_value = existing_task_path
+
+    claude_repo = MagicMock()
+    service = make_service(pdf_repo, footprints_repo, claude_repo=claude_repo)
+
+    result = service.ensure_task("本", 2.0)
+
+    assert result.status == "task_already_exists"
+    assert result.task_path == existing_task_path
+    footprints_repo.write_task_draft.assert_not_called()
+    claude_repo.run_workflow.assert_not_called()
+
+
+def test_ensure_task_creates_draft_and_runs_organize_task_workflow() -> None:
+    # 正常系: タスクが無ければ下書きを作成し、organize-taskワークフローを実行する。
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01"])
+
+    footprints_repo = MagicMock()
+    footprints_repo.find_task_path.return_value = None
+    footprints_repo.read_inbox_book_template.return_value = "テンプレート本文"
+
+    claude_repo = MagicMock()
+    claude_repo.run_workflow.return_value = True
+    service = make_service(pdf_repo, footprints_repo, claude_repo=claude_repo)
+
+    result = service.ensure_task("本", 2.0)
+
+    assert result.status == "task_created"
+    footprints_repo.write_task_draft.assert_called_once()
+    claude_repo.run_workflow.assert_called_once()
+
+
+def test_ensure_task_returns_failed_when_claude_workflow_fails() -> None:
+    # 異常系: claude -pでのorganize-task実行自体が失敗した場合。
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01"])
+
+    footprints_repo = MagicMock()
+    footprints_repo.find_task_path.return_value = None
+    footprints_repo.read_inbox_book_template.return_value = "テンプレート本文"
+
+    claude_repo = MagicMock()
+    claude_repo.run_workflow.return_value = False
+    service = make_service(pdf_repo, footprints_repo, claude_repo=claude_repo)
+
+    result = service.ensure_task("本", 2.0)
+
+    assert result.status == "task_creation_failed"
+    assert result.exit_code == 1
+
+
+def test_organize_returns_no_done_chapters_when_no_summary_exists() -> None:
+    # 境界値: 対象章はあるが、どの章もまだ要約が完了していない(make notebook未実行)。
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01"])
+
+    footprints_repo = MagicMock()
+    footprints_repo.summary_exists.return_value = False
+
+    service = make_service(pdf_repo, footprints_repo)
+    result = service.organize("本", 2.0)
+
+    assert result.status == "no_done_chapters"
+    assert result.exit_code == 0
+
+
+def test_organize_returns_organize_book_failed_when_claude_workflow_fails() -> None:
+    # 異常系: organize-booksワークフローの実行自体が失敗した場合、処理を中断する。
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01"])
+
+    footprints_repo = MagicMock()
+    footprints_repo.summary_exists.return_value = True
+    footprints_repo.raw_summary_path.return_value.exists.return_value = True  # 未整理あり
+
+    claude_repo = MagicMock()
+    claude_repo.run_organize_books_workflow.return_value = (False, [])
+
+    service = make_service(pdf_repo, footprints_repo, claude_repo=claude_repo)
+    result = service.organize("本", 2.0)
+
+    assert result.status == "organize_book_failed"
+    assert result.exit_code == 1
 
 
 def test_summary_missing_for_a_chapter_also_blocks_move_to_done() -> None:
