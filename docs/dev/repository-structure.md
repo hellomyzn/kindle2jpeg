@@ -16,7 +16,9 @@ kindle2jpeg/
 │       ├── write-tests/SKILL.md       # 本プロジェクトのテスト方針に沿ったテスト生成Skill
 │       ├── pr-review/SKILL.md         # PRレビュー(独立エージェント実行前提、8項目チェックリスト)
 │       ├── tech-debt-review/SKILL.md  # 設計レビュー・リファクタリング候補・テスト戦略・技術的負債の棚卸し
-│       └── dependency-audit/SKILL.md  # 依存ライブラリのバージョン・CVE点検
+│       ├── dependency-audit/SKILL.md  # 依存ライブラリのバージョン・CVE点検
+│       ├── docs-consistency-check/SKILL.md  # docs/全体の内部整合性チェック(Issue #13)
+│       └── design-impl-check/SKILL.md       # docs/dev/design・sequenceと実装の整合性チェック(Issue #13)
 ├── .githooks/
 │   └── pre-commit             # Gitネイティブのpre-commitフック(誰がコミットしても効く層。core.hooksPathの設定は手動)
 ├── README.md                  # kindle2jpeg.scptの使い方・ライセンス
