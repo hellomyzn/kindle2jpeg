@@ -3,13 +3,13 @@
 notebooklm CLIの出力文言からQuotaExceeded/NotebookNotFoundを正しく判別して送出することを
 固定化する(いずれも生のCalledProcessErrorとしてクラッシュさせてはいけない準正常ケース)。
 """
+
 from __future__ import annotations
 
 import subprocess
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 from models.exceptions import NotebookNotFound, QuotaExceeded
 from repositories.notebooklm_cli_repository import NotebooklmCliRepository
 

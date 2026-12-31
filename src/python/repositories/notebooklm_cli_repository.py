@@ -4,6 +4,7 @@
 QUOTA_ERROR_PATTERNSはこのCLIの出力解釈に特化した関心事のため、common/config.pyではなく
 ここに置く(実機で新しいエラー文言が見つかり次第ここに追記する)。
 """
+
 from __future__ import annotations
 
 import json
@@ -12,6 +13,7 @@ import re
 import subprocess
 import time
 from pathlib import Path
+from typing import Protocol
 
 from models.exceptions import NotebookNotFound, QuotaExceeded
 
@@ -27,6 +29,24 @@ QUOTA_ERROR_PATTERNS = re.compile(
 NOTEBOOK_NOT_FOUND_PATTERN = re.compile(r"notebook not found", re.IGNORECASE)
 
 
+class NotebooklmCliPort(Protocol):
+    """`notebooklm`(notebooklm-py、非公式ライブラリ)CLIへの境界。
+
+    非公式ライブラリゆえ仕様変更で壊れうる外部依存であることを明示し、
+    差し替え・モック化しやすくするためのPort(docs/development-guidelines.md参照)。
+    """
+
+    def create_notebook(self, name: str) -> str: ...
+    def use_notebook(self, notebook_id: str) -> None: ...
+    def add_source(self, pdf_path: Path, timeout: int) -> str: ...
+    def wait_source(self, source_id: str, timeout: int) -> None: ...
+    def ask(self, prompt_file: Path, source_id: str) -> str: ...
+    def ask_text(self, text: str, source_id: str) -> str: ...
+    def start_generate_audio(self, prompt_file: Path, source_id: str) -> str: ...
+    def poll_artifact(self, task_id: str) -> dict: ...
+    def download_audio(self, out_path: Path, artifact_id: str) -> None: ...
+
+
 class NotebooklmCliRepository:
     def __init__(self, logger: logging.Logger | None = None):
         self._logger = logger or logging.getLogger("notebook_ingest")
@@ -38,7 +58,10 @@ class NotebooklmCliRepository:
         duration = time.monotonic() - start
         self._logger.debug(
             "  exit=%d (%.1fs) stdout=%s stderr=%s",
-            result.returncode, duration, result.stdout.strip()[:2000], result.stderr.strip()[:2000],
+            result.returncode,
+            duration,
+            result.stdout.strip()[:2000],
+            result.stderr.strip()[:2000],
         )
         if result.returncode != 0:
             combined = f"{result.stdout}\n{result.stderr}"
@@ -57,9 +80,17 @@ class NotebooklmCliRepository:
         self._run(["notebooklm", "use", notebook_id])
 
     def add_source(self, pdf_path: Path, timeout: int) -> str:
-        result = self._run([
-            "notebooklm", "source", "add", str(pdf_path), "--timeout", str(timeout), "--json",
-        ])
+        result = self._run(
+            [
+                "notebooklm",
+                "source",
+                "add",
+                str(pdf_path),
+                "--timeout",
+                str(timeout),
+                "--json",
+            ]
+        )
         return json.loads(result.stdout)["source"]["id"]
 
     def wait_source(self, source_id: str, timeout: int) -> None:
@@ -70,9 +101,17 @@ class NotebooklmCliRepository:
     def ask(self, prompt_file: Path, source_id: str) -> str:
         # --jsonを使わないと、回答の前後に「Continuing conversation...」
         # 「Resumed conversation: ...」といった会話継続の案内文が混ざる(実機で確認済みの不具合)。
-        result = self._run([
-            "notebooklm", "ask", "--prompt-file", str(prompt_file), "-s", source_id, "--json",
-        ])
+        result = self._run(
+            [
+                "notebooklm",
+                "ask",
+                "--prompt-file",
+                str(prompt_file),
+                "-s",
+                source_id,
+                "--json",
+            ]
+        )
         return json.loads(result.stdout)["answer"]
 
     def ask_text(self, text: str, source_id: str) -> str:
@@ -80,13 +119,21 @@ class NotebooklmCliRepository:
         return json.loads(result.stdout)["answer"]
 
     def start_generate_audio(self, prompt_file: Path, source_id: str) -> str:
-        result = self._run([
-            "notebooklm", "generate", "audio",
-            "--prompt-file", str(prompt_file),
-            "--language", "ja",
-            "-s", source_id,
-            "--no-wait", "--json",
-        ])
+        result = self._run(
+            [
+                "notebooklm",
+                "generate",
+                "audio",
+                "--prompt-file",
+                str(prompt_file),
+                "--language",
+                "ja",
+                "-s",
+                source_id,
+                "--no-wait",
+                "--json",
+            ]
+        )
         return json.loads(result.stdout)["task_id"]
 
     def poll_artifact(self, task_id: str) -> dict:
@@ -98,6 +145,14 @@ class NotebooklmCliRepository:
         # コマンドのヘルプに明記されている仕様)。--artifactで明示的に指定することで、
         # Audio生成を複数章並行させた場合でも「最新のAudio」ではなく確実にその章のものを取得する
         # (Issue #5: 章とAudioの対応付けを誤らないようにするための要件)。
-        self._run([
-            "notebooklm", "download", "audio", str(out_path), "--artifact", artifact_id, "--force",
-        ])
+        self._run(
+            [
+                "notebooklm",
+                "download",
+                "audio",
+                str(out_path),
+                "--artifact",
+                artifact_id,
+                "--force",
+            ]
+        )

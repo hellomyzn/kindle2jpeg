@@ -4,6 +4,7 @@ Issue #5: 要約生成(メインスレッド)とAudio生成(ワーカースレ�
 分離が正しく機能することを検証する。あわせてIssue #8: ch00/ch99が渡された場合に
 即座に例外を送出し、NotebookLM CLIを一切呼び出さないことも固定化する。
 """
+
 from __future__ import annotations
 
 import threading
@@ -11,7 +12,6 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-
 from models.chapter import Chapter
 from models.exceptions import NotebookNotFound, QuotaExceeded
 from models.generation_result import ChapterStatus
@@ -25,6 +25,7 @@ def chapters(names):
 
 def make_service(pdf_repo=None, cache_repo=None, notebooklm_repo=None, prompt_repo=None, footprints_repo=None):
     import logging
+
     logger = logging.getLogger("test_notebook_ingest_service")
     logger.handlers.clear()
     logger.addHandler(logging.NullHandler())
@@ -50,6 +51,7 @@ def test_process_chapter_summary_rejects_ch00_without_touching_cli() -> None:
     chapter = Chapter(name="ch00", pdf_path=Path("/fake/book_ch00.pdf"))
 
     import queue
+
     with pytest.raises(AssertionError):
         service._process_chapter_summary("book", chapter, 1, 1, {}, threading.Lock(), queue.Queue())
 
@@ -123,8 +125,11 @@ def test_ingest_processes_summary_sequentially_and_audio_via_worker(tmp_path) ->
     footprints_repo.summary_exists.return_value = False
 
     service = make_service(
-        pdf_repo=pdf_repo, cache_repo=cache_repo, notebooklm_repo=notebooklm_repo,
-        prompt_repo=prompt_repo, footprints_repo=footprints_repo,
+        pdf_repo=pdf_repo,
+        cache_repo=cache_repo,
+        notebooklm_repo=notebooklm_repo,
+        prompt_repo=prompt_repo,
+        footprints_repo=footprints_repo,
     )
     result = service.ingest("book")
 
@@ -163,8 +168,11 @@ def test_ingest_quota_exceeded_during_summary_stops_before_remaining_chapters() 
     footprints_repo.summary_exists.return_value = False
 
     service = make_service(
-        pdf_repo=pdf_repo, cache_repo=cache_repo, notebooklm_repo=notebooklm_repo,
-        prompt_repo=prompt_repo, footprints_repo=footprints_repo,
+        pdf_repo=pdf_repo,
+        cache_repo=cache_repo,
+        notebooklm_repo=notebooklm_repo,
+        prompt_repo=prompt_repo,
+        footprints_repo=footprints_repo,
     )
     result = service.ingest("book")
 
@@ -202,8 +210,11 @@ def test_ingest_quota_exceeded_during_audio_worker_stops_remaining_audio_jobs() 
     footprints_repo.summary_exists.return_value = False
 
     service = make_service(
-        pdf_repo=pdf_repo, cache_repo=cache_repo, notebooklm_repo=notebooklm_repo,
-        prompt_repo=prompt_repo, footprints_repo=footprints_repo,
+        pdf_repo=pdf_repo,
+        cache_repo=cache_repo,
+        notebooklm_repo=notebooklm_repo,
+        prompt_repo=prompt_repo,
+        footprints_repo=footprints_repo,
     )
     result = service.ingest("book")
 
@@ -244,8 +255,11 @@ def test_ingest_quota_exceeded_during_audio_worker_does_not_stop_remaining_summa
     footprints_repo.summary_exists.return_value = False
 
     service = make_service(
-        pdf_repo=pdf_repo, cache_repo=cache_repo, notebooklm_repo=notebooklm_repo,
-        prompt_repo=prompt_repo, footprints_repo=footprints_repo,
+        pdf_repo=pdf_repo,
+        cache_repo=cache_repo,
+        notebooklm_repo=notebooklm_repo,
+        prompt_repo=prompt_repo,
+        footprints_repo=footprints_repo,
     )
     result = service.ingest("book")
 
