@@ -2,7 +2,7 @@
 
 初めてこのプロジェクトを操作する人向けに、Kindleのスクリーンショットから要約・Audio Overview生成までの一連の流れを「いつ・誰が・何をするか」が分かる形でまとめる。
 
-技術的な構成図・技術選定は[architecture.md](./architecture.md)、詳細な設計・経緯は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)を参照。
+技術的な構成図・技術選定は[architecture.md](./dev/architecture.md)、詳細な設計・経緯は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)を参照。
 
 人間が行う操作(🧑・黄色)と自動処理(🤖・緑色)を色分けしている。未実装の部分は赤色の破線で示す。
 

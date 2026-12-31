@@ -24,16 +24,16 @@ graph TD
     M -->|No(クォータ制限等で中断)| O[再度 make notebook で未処理分から再開]
 ```
 
-詳細なフォルダ構成・各フェーズの仕様は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)、実現可能性の検証記録は[.steering/20261220-notebooklm-feasibility-check](../.steering/20261220-notebooklm-feasibility-check/requirements.md)を参照。初めてこのプロジェクトを操作する人向けの「いつ・誰が・何をするか」が分かる運用ワークフロー図は[docs/workflow.md](./workflow.md)を参照。
+詳細なフォルダ構成・各フェーズの仕様は[.steering/20261220-pipeline-design/design.md](../../.steering/20261220-pipeline-design/design.md)、実現可能性の検証記録は[.steering/20261220-notebooklm-feasibility-check](../../.steering/20261220-notebooklm-feasibility-check/requirements.md)を参照。初めてこのプロジェクトを操作する人向けの「いつ・誰が・何をするか」が分かる運用ワークフロー図は[docs/workflow.md](../workflow.md)を参照。
 
 ## ステージ別の技術選定
 
 | ステージ | 技術 | 状態 |
 |---|---|---|
 | Kindleスクショ取得 | AppleScript(`screencapture`, System Events) | 実装済み(`src/scpt/kindle2jpeg.scpt`、`make screenshot`。保存先は`00_screenshot/<本名>/`) |
-| 章ごとの画像振り分け・PDF化 | Python(`cli/template_cli.py`, `cli/build_pdfs_cli.py`、controllers/services/repositories層に分割) + コンテナ内処理(`img2pdf`/`pypdf`) | 実装済み(`make pdf`に統合)。図解入門TCPIP(445枚・7章)で欠落・重複なし、画像枚数とPDFページ数の完全一致を確認済み。ページ数検証に成功した場合のみ元画像を削除する安全設計。章ごとの画像振り分けはClaude Codeによる自動検出を試したが精度が低く廃止し、常に人間が手動で仕分ける方式に変更(詳細: [.steering/20261220-pipeline-design/decisions.md](../.steering/20261220-pipeline-design/decisions.md)) |
+| 章ごとの画像振り分け・PDF化 | Python(`cli/template_cli.py`, `cli/build_pdfs_cli.py`、controllers/services/repositories層に分割) + コンテナ内処理(`img2pdf`/`pypdf`) | 実装済み(`make pdf`に統合)。図解入門TCPIP(445枚・7章)で欠落・重複なし、画像枚数とPDFページ数の完全一致を確認済み。ページ数検証に成功した場合のみ元画像を削除する安全設計。章ごとの画像振り分けはClaude Codeによる自動検出を試したが精度が低く廃止し、常に人間が手動で仕分ける方式に変更(詳細: [.steering/20261220-pipeline-design/decisions.md](../../.steering/20261220-pipeline-design/decisions.md)) |
 | ノートブック作成・ソース追加 | [`notebooklm-py`](https://github.com/teng-lin/notebooklm-py)(非公式) | 実装済み(`cli/notebook_ingest_cli.py`、`make notebook`)。NotebookLMアカウントのトークン/クォータ制限により**1回の実行で1冊だけ**処理する(`cli/select_book_cli.py`で対話的に選択)。`ch00`/`ch99`は対象外 |
-| 要約生成(カスタムプロンプト) | `notebooklm-py` の `ask --prompt-file --json` | 実装済み。`--json`を付けないと会話継続の案内文(`Continuing conversation...`等)が回答本体に混入するため`--json`で`answer`フィールドのみを取り出す(詳細: [.steering/20261230-notebooklm-ingest-pipeline/blockers.md](../.steering/20261230-notebooklm-ingest-pipeline/blockers.md))。`source add`直後は索引付けが非同期のため、`source wait`で索引完了を待ってから呼び出す |
+| 要約生成(カスタムプロンプト) | `notebooklm-py` の `ask --prompt-file --json` | 実装済み。`--json`を付けないと会話継続の案内文(`Continuing conversation...`等)が回答本体に混入するため`--json`で`answer`フィールドのみを取り出す(詳細: [.steering/20261230-notebooklm-ingest-pipeline/blockers.md](../../.steering/20261230-notebooklm-ingest-pipeline/blockers.md))。`source add`直後は索引付けが非同期のため、`source wait`で索引完了を待ってから呼び出す |
 | Audio Overview生成(カスタム指示) | `notebooklm-py` の `generate audio` + `--prompt-file` | 実装済み。日本語・カスタム指示で生成(`--no-wait` + `artifact poll`で自前にポーリングし、経過時間をステータスバーに表示) |
 | 要約・AudioLM・TODOの冪等性チェック | `cli/notebook_ingest_cli.py` / `cli/footprints_organize_cli.py` | 章ごとに要約(footprints上の生MDまたはorganize-book済みファイル)・Audio(ローカルファイル)の存在を個別に確認し、無いものだけ生成する。クォータ/レート制限を検知した場合は終了コード2で即座に打ち切り、次回実行時に未処理分から再開する |
 | 要約の整理・保存 | footprintsの`.agents/skills/organize-book`ワークフロー(`organize-books.md`) | 実装済み。`claude -p`でワークフロー本文をヘッドレス実行(SKILL.mdはスラッシュコマンドとして機能しないため使わない。詳細は上記blockers.md) |
@@ -45,7 +45,7 @@ graph TD
 パイプラインの実行自体(`infra/Dockerfile`、`docker-compose.yml`、`Makefile`の`notebooklm`ターゲット)はコンテナ内で行う。ただし、Googleへの**初回ログインのみ**はホスト(Mac)で行う。
 
 - コンテナ(Linux)にはGUI/ディスプレイがなく、Google OAuthログイン画面を描画できない(headlessでの自動ログインはGoogle側にブロックされる)。
-- Xvfb+x11vnc+noVNCでコンテナ内に仮想ディスプレイを作りブラウザ操作をリモート表示する方式も技術的には可能だが、ログイン自体は月1回あるかないかの一度きりの作業であり、常時稼働部品を増やすコストに見合わないため採用しなかった(詳細は[decisions.md](../.steering/20261220-notebooklm-feasibility-check/decisions.md)参照)。
+- Xvfb+x11vnc+noVNCでコンテナ内に仮想ディスプレイを作りブラウザ操作をリモート表示する方式も技術的には可能だが、ログイン自体は月1回あるかないかの一度きりの作業であり、常時稼働部品を増やすコストに見合わないため採用しなかった(詳細は[decisions.md](../../.steering/20261220-notebooklm-feasibility-check/decisions.md)参照)。
 - そのため「ホストで一度だけ認証情報を発行し、以降はコンテナにマウントして使い回す」構成とした。
 
 ### 認証方式
@@ -83,4 +83,4 @@ graph TD
 | 要約生成 | 対応 | 非対応(2026年12月時点) | 対応 |
 | Audio Overview生成 | 対応 | 非対応(2026年12月時点) | 対応 |
 
-個人利用かつ無料という要件を満たしつつ、要約・Audio Overview生成まで一気通貫で対応できるのは現時点で`notebooklm-py`のみ。公式のGemini Notebook APIが将来これらの機能に対応した場合は、移行を検討する([docs/product-requirements.md](./product-requirements.md)の制約を参照)。
+個人利用かつ無料という要件を満たしつつ、要約・Audio Overview生成まで一気通貫で対応できるのは現時点で`notebooklm-py`のみ。公式のGemini Notebook APIが将来これらの機能に対応した場合は、移行を検討する([docs/product-requirements.md](../product-requirements.md)の制約を参照)。

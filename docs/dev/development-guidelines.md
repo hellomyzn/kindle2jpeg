@@ -11,7 +11,7 @@
 
 ### Python (`src/python/`配下、クリーンアーキテクチャ構成)
 
-2026-12-31のレイヤードアーキテクチャ移行以降、パイプラインスクリプトは単一ファイルの寄せ集め(`pipeline/*.py`)ではなく、`src/`配下に**クリーンアーキテクチャ**(`cli/` → `controllers/` → `services/` → `repositories/`、横断的に`models/`・`common/`)で構成する。本ルールが従来の「過度な抽象化は避ける」方針からの意図的な転換である経緯は[.steering/20261231-pipeline-layered-refactor/design.md](../.steering/20261231-pipeline-layered-refactor/design.md)を参照(`make notebook`が状態・冪等性チェック・クォータ由来の再開を持つ複雑なフローに育ち、重複ロジックの温床になっていたため)。
+2026-12-31のレイヤードアーキテクチャ移行以降、パイプラインスクリプトは単一ファイルの寄せ集め(`pipeline/*.py`)ではなく、`src/`配下に**クリーンアーキテクチャ**(`cli/` → `controllers/` → `services/` → `repositories/`、横断的に`models/`・`common/`)で構成する。本ルールが従来の「過度な抽象化は避ける」方針からの意図的な転換である経緯は[.steering/20261231-pipeline-layered-refactor/design.md](../../.steering/20261231-pipeline-layered-refactor/design.md)を参照(`make notebook`が状態・冪等性チェック・クォータ由来の再開を持つ複雑なフローに育ち、重複ロジックの温床になっていたため)。
 
 - **レイヤーの責務**:
   - `cli/`: `argparse`の定義と`main()`のみ。パースした引数を対応する`controllers/`の1メソッドへそのまま渡し、戻り値(終了コード)を`SystemExit`する。業務ロジックは一切書かない。Makefileの各コマンドと1:1対応する(フェーズ分けではなくコマンド単位でフラットに並べる)。
@@ -40,7 +40,7 @@
 - 計算済みパス・プロトコル上の定数(`REPO_ROOT`, `EXIT_OK`等、`__file__`から計算する値やドメイン固定の命名規則)は`.env`に置かず、`common/config.py`にPythonの定数として直接書く。
 - 優先順位: 実際のシェル環境変数 > `.env`の値 > `common/config.py`内のフォールバックデフォルト値。
 - 外部ライブラリ(`python-dotenv`等)は使わず、標準ライブラリのみの素朴な`.env`パーサーで足りる(`KEY=VALUE`形式、`#`コメント・空行は無視)。
-- `FOOTPRINTS_ROOT`は特に、テスト実行時に実際のObsidianヴォルト(ユーザーの実データ)を誤って書き換える事故を防ぐため、環境変数での上書きを必須とする(過去の事故の経緯: [.steering/20261230-notebooklm-ingest-pipeline/decisions.md](../.steering/20261230-notebooklm-ingest-pipeline/decisions.md))。footprintsヴォルトへの書き込みを伴う変更を検証する際は、`FOOTPRINTS_ROOT`をスクラッチ用ヴォルトのコピーに向けてから行い、実ヴォルトでの確認は最後にする。
+- `FOOTPRINTS_ROOT`は特に、テスト実行時に実際のObsidianヴォルト(ユーザーの実データ)を誤って書き換える事故を防ぐため、環境変数での上書きを必須とする(過去の事故の経緯: [.steering/20261230-notebooklm-ingest-pipeline/decisions.md](../../.steering/20261230-notebooklm-ingest-pipeline/decisions.md))。footprintsヴォルトへの書き込みを伴う変更を検証する際は、`FOOTPRINTS_ROOT`をスクラッチ用ヴォルトのコピーに向けてから行い、実ヴォルトでの確認は最後にする。
 
 ## テスト方針
 
@@ -119,7 +119,7 @@ PEP8に準拠する(既存コード全体で一貫している実際の慣習を
 - **`main`**: 常に安定・動作する状態を保つ。直接コミット・直接pushはしない。`feature/*`からのPRをマージする場合のみ更新する(マージのタイミングはユーザーが判断、都度確認。AIが自動でマージしない)。
 - **`feature/[YYYYMMDD]-[作業タイトル]`**: 個々の作業単位用のブランチ。`main`から分岐する。**`.steering/[YYYYMMDD]-[作業タイトル]/`と同じ名前にする**(例: `.steering/20261231-code-quality-improvements/` → `feature/20261231-code-quality-improvements`)。steeringディレクトリ・ブランチ・PRの対応関係を常に1:1に保ち、後から経緯を追いやすくするため。
 
-作業着手時の手順(steering作成→ブランチ作成→実装→PR→レビュー→マージ)の全体フローは[CLAUDE.md](../CLAUDE.md)「開発プロセス」を参照。
+作業着手時の手順(steering作成→ブランチ作成→実装→PR→レビュー→マージ)の全体フローは[CLAUDE.md](../../CLAUDE.md)「開発プロセス」を参照。
 
 ### コミットルール
 
@@ -179,9 +179,9 @@ Claude Code自身がツールを実行する前後に動く層。人間が直接
 
 - **サブディレクトリの`CLAUDE.md`**: 以下の両方を満たす場合に追加する(満たさないなら追加しない。`docs/`との二重管理を避けるため)。
   1. そのディレクトリ単体で作業する際、`docs/`の恒久ドキュメントだけでは文脈が無く見落とされやすい規約がある。
-  2. 内容が`docs/development-guidelines.md`等からの抜粋・要約で済み、新たな方針を生まない。
+  2. 内容が`docs/dev/development-guidelines.md`等からの抜粋・要約で済み、新たな方針を生まない。
   - 現状判定(2026-12-31時点): `src/scpt/`はファイル1本のみ、`src/python/`の規約は本ファイルに一元化済みのため、**サブディレクトリCLAUDE.mdは未導入**。将来、特定ディレクトリに固有の注意点(例: 秘匿情報の扱い)が増えたら、そのタイミングで追加を検討する。
 - **`CLAUDE.local.md`**: Git管理対象外(`.gitignore`に追加済み)。個人の作業スタイル(コミット言語、コメント方針、好みのレビュー観点等)を書く。リポジトリ共有の`CLAUDE.md`(プロジェクト全体の規約)とは役割を分け、個人の好みはこちらに書く。
 - **Skills(`.claude/skills/<name>/SKILL.md`)**: 繰り返し発生する定型作業(レビュー観点の固定、テスト生成、技術的負債の棚卸し等)は、都度プロンプトで説明するのではなく、Skillとして手順を固定化してから呼び出す。新しいSkillを追加する際は、既存のグローバルSkill一覧(`code-review`・`verify`・`simplify`等)と重複しないか確認してから、本プロジェクト固有の観点(クリーンアーキテクチャのレイヤー規約、テスト方針等)を反映したものを`.claude/skills/`配下に作成する。
-  - 現在のプロジェクト固有Skill: `write-tests`(テスト生成)、`pr-review`(PRのレビュー。独立したエージェントで実行する前提、8項目チェックリスト)、`tech-debt-review`(設計レビュー・リファクタリング候補・テスト戦略・技術的負債の棚卸し。レビューのみで実装はしない)、`dependency-audit`(依存ライブラリのバージョン・CVE点検。pending diffを見るグローバルの`security-review`とは別物で、依存全体を定期的に棚卸しする用途)。
+  - 現在のプロジェクト固有Skill: `write-tests`(テスト生成)、`pr-review`(PRのレビュー。独立したエージェントで実行する前提、8項目チェックリスト)、`tech-debt-review`(設計レビュー・リファクタリング候補・テスト戦略・技術的負債の棚卸し。レビューのみで実装はしない)、`dependency-audit`(依存ライブラリのバージョン・CVE点検。pending diffを見るグローバルの`security-review`とは別物で、依存全体を定期的に棚卸しする用途)、`docs-consistency-check`(`docs/`全体の内部整合性チェック。パス・コマンド名・用語・リンク切れ)、`design-impl-check`(`docs/dev/design`・`docs/dev/sequence`と実装の整合性チェック。`docs-consistency-check`とはスコープを分け、設計書/シーケンス図vs実装のペアに特化)。
   - `tech-debt-review`・`dependency-audit`は「一定の感覚で」(定期的に)呼び出すことを想定しているが、現時点では手動実行(`/tech-debt-review`・`/dependency-audit`)のみで、`/schedule`による自動実行は設定していない。自動化する場合は頻度をユーザーと合意してから設定する。

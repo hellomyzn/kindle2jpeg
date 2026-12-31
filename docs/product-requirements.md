@@ -41,5 +41,5 @@ Kindleで読んだ本を、スクリーンショット撮影 → 章ごとのPDF
 
 ## 関連ドキュメント
 
-- 技術詳細: [architecture.md](./architecture.md)
+- 技術詳細: [architecture.md](./dev/architecture.md)
 - 現在の実現可能性検証: [.steering/20261220-notebooklm-feasibility-check/](../.steering/20261220-notebooklm-feasibility-check/requirements.md)
