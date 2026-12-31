@@ -22,3 +22,5 @@
   - [x] `claude_cli_repository.py`: `_run_claude()`切り出し、`run_organize_books_workflow()`新設(結果JSON抽出、失敗時は空リスト)、テスト追加
   - [x] `footprints_organize_service.py`: 構造化結果を優先し、`find_organized_path()`(title検索)はフォールバックに格下げ、テスト追加
   - [x] `pytest`48件パス確認
+- [x] 実機再確認で新規発見: book引数のNFC/NFD不一致により、整理済みのch01要約が再生成される(LLMのtitle打ち直しではなく、こちら側コードの正規化漏れが原因と特定)
+- [x] `ingest()`/`ensure_task()`/`organize()`の入口で`book`をNFCに正規化する一点集中対応+`footprints_repository.py`の比較ヘルパーにもNFC正規化を追加、テスト追加、`pytest`51件パス確認

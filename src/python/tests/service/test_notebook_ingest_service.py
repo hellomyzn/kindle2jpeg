@@ -58,6 +58,27 @@ def test_process_chapter_summary_rejects_ch00_without_touching_cli() -> None:
     footprints_repo.write_summary_markdown.assert_not_called()
 
 
+def test_ingest_normalizes_book_to_nfc_before_use() -> None:
+    """select_book_cli.py(macOS/APFS)はbook名をNFDで返すことがある。ingest()の入口で
+    NFCに統一しておくことで、以降の章名抽出・footprints側のパス構築が全て同じ正規化形式で
+    行われるようにする(実機で確認: NFD book名で要約の重複生成が起きた。Issue #9のフォローアップ)。
+    """
+    import unicodedata
+
+    book_nfd = unicodedata.normalize("NFD", "ほんが")  # 濁点を含み、NFC/NFDで実際にバイト列が変わる文字列
+    assert book_nfd != unicodedata.normalize("NFC", book_nfd)
+
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = []
+
+    service = make_service(pdf_repo=pdf_repo)
+    service.ingest(book_nfd)
+
+    called_with = pdf_repo.book_dir.call_args[0][0]
+    assert called_with == unicodedata.normalize("NFC", book_nfd)
+
+
 def test_ingest_all_chapters_already_done_spawns_no_cli_calls() -> None:
     pdf_repo = MagicMock()
     pdf_repo.book_dir.return_value.is_dir.return_value = True

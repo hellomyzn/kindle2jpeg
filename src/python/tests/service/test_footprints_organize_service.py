@@ -33,6 +33,24 @@ def make_service(pdf_repo, footprints_repo, done_repo=None, claude_repo=None):
     )
 
 
+def test_organize_normalizes_book_to_nfc_before_use() -> None:
+    """ingest()と同様、organize()の入口でもbook名をNFCに統一する(Issue #9のフォローアップ)。"""
+    import unicodedata
+
+    book_nfd = unicodedata.normalize("NFD", "ほんが")
+    assert book_nfd != unicodedata.normalize("NFC", book_nfd)
+
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = []
+
+    service = make_service(pdf_repo, MagicMock())
+    service.organize(book_nfd, 2.0)
+
+    called_with = pdf_repo.book_dir.call_args[0][0]
+    assert called_with == unicodedata.normalize("NFC", book_nfd)
+
+
 def test_summary_only_done_chapter_blocks_move_to_done() -> None:
     """ch01は要約・Audioともに完了、ch02は要約のみ完了(Audioはまだ)というケース。
 

@@ -58,3 +58,13 @@ title: 現役CTOが教えるAI仕様駆動開発 AIエージェント開発の�
 `repositories/footprints_repository.py`の`find_organized_path()`が`title == book`の完全一致でファイルを探していたため、この1文字の空白差で全章分のマッチングが失敗していた(`chapter`フィールド自体は`ch01`のまま正しく、Issue #9の修正は影響していない)。Issue #3(title表記揺れ解消)は生成元(本リポジトリ側)の表記統一を扱ったものだったが、今回は整理先(footprintsヴォルト側のorganize-bookプロンプト)が独自に表記を変えるケースで、Issue #3の対応範囲外だった。
 
 **対応**: [[decisions]]参照。`find_organized_path()`の比較をタイトルの空白差に寛容にする(比較前に空白を除去)。
+
+## 2026-12-31: footprints側のbook引数のNFC/NFD不一致で、整理済みの章の要約が再生成される
+
+**症状**: 構造化JSON対応・空白正規化対応後、実機で`make notebook`を再実行したところ、既に`2026/12/`に整理済みだったはずの`ch01`が再び「要約生成中...」として処理された(要約の二重生成)。ユーザーからは「タイトルが原因なら、要約生成時にタイトルを変えないようプロンプト側を直したい」という申し出があった。
+
+**調査で分かった根本原因**: 今回はorganize-booksワークフロー(LLM)のtitle打ち直しが原因ではなかった。コンテナ内で`notebooklm_ingest_cli`を実行した際の`book`引数がNFD正規化だったのに対し、既に整理済みのファイルの`title`はNFC正規化で書かれていた(過去の実行時の`book`引数がNFCだったため)。`find_organized_path()`の比較(前回の対応で空白は吸収するようにしたが、NFC/NFDの正規化形式の違いまでは吸収していなかった)が一致せず、`summary_exists()`が「要約が無い」と誤判定し、`write_summary_markdown()`がNFD名のファイル名で新しい生MDを書き込んでしまった(Issue #9で特定した`parse_chapter_name()`の問題と同じ「NFC/NFD不一致」というバグの系統だが、発生箇所は別(`footprints_repository.py`の比較・`raw_summary_path()`のファイル名構築))。
+
+`select_book_cli.py`はmacOS(APFS、ホスト)上で動作し`os.listdir()`経由でbook名を返すためNFDになる一方、過去の実行で`book`引数が(ユーザーの手入力や別経路で)NFCだったことがあり、実行のたびに正規化形式が食い違いうる状態だった。
+
+**対応**: [[decisions]]参照。原因箇所ごとに個別対応するのではなく、`ingest()`/`ensure_task()`/`organize()`の入口で`book`をNFCに正規化する一点集中の対応に加え、`footprints_repository.py`の比較ヘルパーにもNFC正規化を追加した(既存データとの比較にも耐えるための多重防御)。

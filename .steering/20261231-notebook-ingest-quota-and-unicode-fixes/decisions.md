@@ -63,6 +63,18 @@
 
 **関連**: [[blockers]]
 
+## 2026-12-31: book引数のNFC/NFD不一致を、個別箇所対応ではなく入口での一点正規化で解消する
+
+**背景**: 構造化JSON対応後の実機確認で、整理済みのはずの`ch01`要約が再生成される新たな不具合が見つかった。調査の結果、原因はLLMのtitle打ち直し(前回の問題)ではなく、`book`引数自体のNFC/NFD不一致だった。Issue #9で`parse_chapter_name()`に対症療法を入れ、その後`find_organized_path()`・`find_task_path()`にも同様の対症療法(空白除去)を入れてきたが、この時点で「比較が発生する箇所ごとに後追いで気づいて直す」というモグラ叩きになっていることが明らかになった。
+
+**決定**: 比較箇所を1つずつ直すのではなく、`book`という文字列が各サービスに**入ってくる入口**(`NotebookIngestService.ingest()`・`FootprintsOrganizeService.ensure_task()`/`organize()`)で`unicodedata.normalize("NFC", book)`を1回だけ適用し、以降の処理(章名抽出・footprints側のパス構築・キャッシュキー等)が全て同じ正規化形式の`book`を使うようにした。あわせて、`footprints_repository.py`の比較ヘルパー(`_normalize_for_match`)にもNFC正規化を追加し、過去の実行で既にNFC/NFD不一致のまま書き込まれてしまった既存データとの比較にも耐えられるようにした(入口対応だけでは「today以降に新しく作られるデータ」しか救えないため、既存データ向けの多重防御として残す)。
+
+**検討した選択肢**:
+- 気づいた比較箇所ごとに都度`_normalize_for_match`等を足していく(これまでの対応の延長): 却下。`book`という同じ文字列が複数のモジュール(`pdf_repository`・`footprints_repository`・`cache_repository`)を横断して生の文字列比較に使われている設計である以上、どこかの比較漏れは今後も起き続ける。入口で正規化してしまえば、新たな比較箇所が増えてもその心配がなくなる。
+- `PdfRepository`/`CacheRepository`等、個々のリポジトリメソッド内で正規化する: 却下。呼び出し元によって一部だけ正規化済み・一部だけ未正規化のbookが混在する中間状態を作ってしまい、かえって混乱する。サービス層の入口1箇所に正規化を集約する方が見通しが良い。
+
+**関連**: [[blockers]]
+
 ## 2026-12-31: ノートブック消失を専用例外(NotebookNotFound)による準正常ケースとして扱う
 
 **背景**: 実機確認で`notebooklm use <id>`が「Notebook not found」エラーで`CalledProcessError`としてクラッシュし、トレースバックがそのまま表示された。ユーザーから「そのような場合は専用のExceptionを作って、ユーザーにわかるように準正常ケースとして対応してほしい」と明示的な指示があった。

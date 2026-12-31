@@ -10,6 +10,7 @@ books_dir/tasks_dirはコンテナ内(notebook_ingest、書き込みマウント
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -18,13 +19,18 @@ from models.chapter import is_excluded_chapter
 from models.task_document import TaskDocument
 
 
-def _normalize_whitespace(text: str | None) -> str | None:
-    # organize-book/organize-taskワークフロー(claude -p、`000.config/prompts/...`、
-    # このリポジトリ外のfootprintsヴォルト側の定義)が、タグ付け・リネーム・整形時に
-    # タイトルや見出しの空白の入れ方を変えてしまうことがある(実機で確認: titleへの
-    # 半角スペース挿入)。この程度の空白の揺れで一致判定が壊れないよう、比較前に
-    # 全ての空白を除去する。
-    return re.sub(r"\s+", "", text) if text is not None else None
+def _normalize_for_match(text: str | None) -> str | None:
+    # 比較前にtitle/見出しの表記ゆれを吸収する。2種類の原因に対応する:
+    # (1) macOS(APFS、NFD)とDockerコンテナ内(NFC)で、book名の正規化形式が食い違う
+    #     呼び出し元があり、titleにその食い違いがそのまま反映されることがある(実機で確認:
+    #     select_book_cli.pyがNFDを返す一方、過去の実行でNFC表記のまま書き込まれたtitleが
+    #     残っている等)。
+    # (2) organize-book/organize-taskワークフロー(claude -p、`000.config/prompts/...`、
+    #     このリポジトリ外のfootprintsヴォルト側の定義)が、タグ付け・リネーム・整形時に
+    #     titleへ空白を挿入してしまうことがある(実機で確認)。
+    if text is None:
+        return None
+    return re.sub(r"\s+", "", unicodedata.normalize("NFC", text))
 
 
 class FootprintsRepository:
@@ -61,7 +67,7 @@ class FootprintsRepository:
             if path.parent == self._books_dir:
                 continue  # 直下はまだ未整理の生MD
             title, ch = self.read_frontmatter_title_chapter(path)
-            if _normalize_whitespace(title) == _normalize_whitespace(book) and ch == chapter:
+            if _normalize_for_match(title) == _normalize_for_match(book) and ch == chapter:
                 return path
         return None
 
@@ -92,13 +98,13 @@ class FootprintsRepository:
     def find_task_path(self, book: str) -> Path | None:
         if not self._tasks_dir.is_dir():
             return None
-        target_heading = _normalize_whitespace(f"# 「{book}」を読む")
+        target_heading = _normalize_for_match(f"# 「{book}」を読む")
         for path in self._tasks_dir.rglob("*.md"):
             try:
                 text = path.read_text(encoding="utf-8", errors="ignore")
             except OSError:
                 continue
-            if target_heading in _normalize_whitespace(text):
+            if target_heading in _normalize_for_match(text):
                 return path
         return None
 

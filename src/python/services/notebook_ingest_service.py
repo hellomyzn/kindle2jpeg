@@ -38,6 +38,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import unicodedata
 from pathlib import Path
 
 from common.config import AUDIO_POLL_INTERVAL_SECONDS, AUDIO_TIMEOUT_SECONDS, SOURCE_ADD_TIMEOUT_SECONDS
@@ -70,6 +71,12 @@ class NotebookIngestService:
         self._notebooklm_repo = notebooklm_repo or NotebooklmCliRepository(self._logger)
 
     def ingest(self, book: str) -> GenerationResult:
+        # select_book_cli.py(ホストmacOS/APFS)はbook名をNFDで返す一方、過去の実行で
+        # NFCのまま書き込まれたfootprints側のtitle/ファイル名が残っていることがある。
+        # book引数をここでNFCに統一しておくことで、以降の章名抽出・footprints側の
+        # パス構築・既存ファイルとの突き合わせが全て同じ正規化形式で行われるようにする
+        # (実機で確認: NFD book名で要約の重複生成が起きた。Issue #9のフォローアップ)。
+        book = unicodedata.normalize("NFC", book)
         book_dir = self._pdf_repo.book_dir(book)
         if not book_dir.is_dir():
             return GenerationResult(book=book, status="not_found", book_dir=book_dir)

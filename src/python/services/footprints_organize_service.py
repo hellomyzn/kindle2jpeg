@@ -22,6 +22,7 @@ organize-task は対象ディレクトリ直下の未整理ファイルを全件
 from __future__ import annotations
 
 import logging
+import unicodedata
 from pathlib import Path
 
 from common.config import BOOKS_DIR, FOOTPRINTS_ROOT, ORGANIZE_BOOKS_WORKFLOW, ORGANIZE_TASKS_WORKFLOW, TASKS_DIR
@@ -60,6 +61,7 @@ class FootprintsOrganizeService:
         タスクを先に作ることで、ユーザーが処理開始時点からTODOリストで進捗を追えるようにする。
         既にタスクがあれば何もしない(冪等)。
         """
+        book = unicodedata.normalize("NFC", book)  # 詳細: notebook_ingest_service.ingest()と同様(Issue #9のフォローアップ)
         book_dir = self._pdf_repo.book_dir(book)
         if not book_dir.is_dir():
             return OrganizeResult(book=book, status="not_found", book_dir=book_dir)
@@ -89,6 +91,7 @@ class FootprintsOrganizeService:
         return OrganizeResult(book=book, status="task_created")
 
     def organize(self, book: str, budget: float) -> OrganizeResult:
+        book = unicodedata.normalize("NFC", book)  # 詳細: notebook_ingest_service.ingest()と同様(Issue #9のフォローアップ)
         book_dir = self._pdf_repo.book_dir(book)
         if not book_dir.is_dir():
             return OrganizeResult(book=book, status="not_found", book_dir=book_dir)

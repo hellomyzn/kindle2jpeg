@@ -57,6 +57,30 @@ def test_find_organized_path_tolerates_whitespace_difference_in_title(tmp_path) 
     assert path == organized_file
 
 
+def test_find_organized_path_tolerates_nfc_nfd_difference_in_title(tmp_path) -> None:
+    """book名の正規化形式(NFC/NFD)が食い違っていても一致判定が壊れないことを固定化する
+    (実機で確認: select_book_cli.py(macOS/APFS)はNFDを返す一方、過去の実行でNFCのまま
+    書き込まれたtitleが残っていると、素の文字列比較では一致しない。Issue #9のフォローアップ)。
+    """
+    import unicodedata
+
+    book_nfc = "現役CTOが教える本"
+    book_nfd = unicodedata.normalize("NFD", book_nfc)
+    assert book_nfc != book_nfd
+
+    repo = FootprintsRepository(books_dir=tmp_path)
+    organized_dir = tmp_path / "2026" / "12"
+    organized_dir.mkdir(parents=True)
+    organized_file = organized_dir / "20261230_some-slug-ch01.md"
+    organized_file.write_text(
+        f"---\ntitle: {book_nfc}\nchapter: ch01\n---\n\n本文\n", encoding="utf-8",
+    )
+
+    path = repo.find_organized_path(book_nfd, "ch01")
+
+    assert path == organized_file
+
+
 def test_find_task_path_tolerates_whitespace_difference_in_heading(tmp_path) -> None:
     """organize-taskワークフロー(同じくこのリポジトリ外のfootprintsヴォルト側の定義)が
     見出しの空白の入れ方を変えてしまっても、既存タスクを見つけられることを固定化する
