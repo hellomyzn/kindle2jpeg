@@ -148,7 +148,8 @@ PRレビュー(人間・別エージェント)の負荷を下げるため、機�
 
 ### ツール
 
-- [`ruff`](https://docs.astral.sh/ruff/)(lint+format、要`pip install ruff`)。設定は`pyproject.toml`の`[tool.ruff]`。
+- [`ruff`](https://docs.astral.sh/ruff/)(lint+format、要`pip install "ruff==0.17.8"`)。設定は`pyproject.toml`の`[tool.ruff]`。
+  - **バージョンを固定すること**: `ruff format`の出力はruffのバージョン間で変わりうる(ruff自身が安定出力を保証していない)。バージョンが揃っていないと、あるバージョンで整形したファイルが別バージョンの`ruff format --check`で「崩れている」と誤検知され、品質ゲート(`.githooks/pre-commit`)が意図せず失敗する。バージョンを上げる場合は、このドキュメントの指定バージョンも同時に更新し、`src/python/`全体に対して`make format`を実行してから一括コミットする。
   - `line-length = 120`、`select = ["E", "F", "I", "W"]`(pycodestyle+pyflakes+isort)、`ignore = ["E501"]`(日本語の長いコメント・docstringがあるため行長は強制しない)。
   - `BLE`/`PLW`/`SIM`/`FURB`等の過剰に厳格なルールや`EXE001`(実行ファイルではないモジュールにも慣習でshebangを付けているため誤検知する)は選択しない。
   - 手動実行: `make lint`(lintのみ)、`make format`(整形を適用)、`make format-check`(整形崩れの検出のみ、適用しない)、`make check`(lint+format-check+testをまとめて実行、リポジトリ全体が対象)。

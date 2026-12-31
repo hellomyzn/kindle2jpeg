@@ -9,14 +9,21 @@ set -e
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
-STAGED_PY=$(git diff --cached --name-only --diff-filter=ACM -- '*.py' || true)
+# -zでNUL区切りにし、xargs -0で受けることで、ファイル名に空白を含む場合でも
+# 1ファイル1引数として正しく渡す(スペース入りファイル名での誤分割を防ぐ)。
+HAS_STAGED_PY=0
+if ! git diff --cached --name-only -z --diff-filter=ACM -- '*.py' | grep -qz .; then
+    HAS_STAGED_PY=0
+else
+    HAS_STAGED_PY=1
+fi
 
-if [ -n "$STAGED_PY" ]; then
+if [ "$HAS_STAGED_PY" = "1" ]; then
     echo "==> ruff check (staged Python files)"
-    echo "$STAGED_PY" | xargs python3 -m ruff check
+    git diff --cached --name-only -z --diff-filter=ACM -- '*.py' | xargs -0 python3 -m ruff check
 
     echo "==> ruff format --check (staged Python files)"
-    echo "$STAGED_PY" | xargs python3 -m ruff format --check
+    git diff --cached --name-only -z --diff-filter=ACM -- '*.py' | xargs -0 python3 -m ruff format --check
 fi
 
 echo "==> make test (pytest, カバレッジ80%以上必須)"
