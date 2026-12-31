@@ -3,7 +3,7 @@ name: write-tests
 description: 本プロジェクト(kindle2jpeg)のテスト方針に沿って、指定したクラス/メソッドのpytestテストを作成する
 ---
 
-対象(`$ARGUMENTS`)のpytestテストを、`docs/development-guidelines.md`の「テスト方針」に従って作成してください。
+対象(`$ARGUMENTS`)のpytestテストを、`docs/dev/development-guidelines.md`の「テスト方針」に従って作成してください。
 
 ## 配置の判断
 

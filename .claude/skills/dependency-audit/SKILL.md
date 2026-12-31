@@ -12,8 +12,8 @@ description: 本プロジェクト(kindle2jpeg)の依存ライブラリのバー
 
 1. `pip show <package>`またはPyPIで各パッケージの現在のインストール済みバージョンと最新バージョンを確認する。
 2. 各パッケージ名でCVE/既知の脆弱性を調べる(PyPI Advisory Database、GitHub Security Advisories、OSVなど)。インターネット検索が必要な場合はWebSearch/WebFetchを使う。
-3. `notebooklm-py`は非公式ライブラリのため、通常のCVEだけでなく「メンテナンス状況(最終更新日・Issue対応状況)」「Googleの仕様変更による機能停止の兆候」も確認する(`docs/architecture.md`「技術的制約・既知のリスク」参照)。
-4. Python本体(ホスト3.9 / コンテナ3.12)のEOL状況も確認する(`docs/development-guidelines.md`に両対応の記載あり)。
+3. `notebooklm-py`は非公式ライブラリのため、通常のCVEだけでなく「メンテナンス状況(最終更新日・Issue対応状況)」「Googleの仕様変更による機能停止の兆候」も確認する(`docs/dev/architecture.md`「技術的制約・既知のリスク」参照)。
+4. Python本体(ホスト3.9 / コンテナ3.12)のEOL状況も確認する(`docs/dev/development-guidelines.md`に両対応の記載あり)。
 
 ## 対応方針
 

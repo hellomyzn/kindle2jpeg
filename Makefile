@@ -124,7 +124,7 @@ status: build
 #      --max-budget-usd で支出上限を設ける(make chaptersの暴走の反省を踏襲)。
 # ログ: コンソールには進捗(章の開始・スキップ・完了・失敗)のみを表示し、
 # 実行した notebooklm/claude -p コマンドの詳細・stdout/stderr全文は
-# src/python/data/logs/<本名>/<タイムスタンプ>.log にのみ記録する(ルールはdocs/development-guidelines.md参照)。
+# src/python/data/logs/<本名>/<タイムスタンプ>.log にのみ記録する(ルールはdocs/dev/development-guidelines.md参照)。
 # cli.notebook_ingest_cli・cli.footprints_organize_cliの両方が同じログファイルに追記する。
 .PHONY: notebook
 notebook: build

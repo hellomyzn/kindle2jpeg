@@ -12,20 +12,29 @@
 #### 1. 永続的ドキュメント（`docs/`）
 
 パイプライン全体の「**何を作るか**」「**どう作るか**」を定義する恒久的なドキュメント。
-基本方針が変わらない限り更新しません。
+基本方針が変わらない限り更新しません。「何を作るか・どう使うか」(プロダクト・利用者向け)は`docs/`直下、「どう作るか」(開発者向け技術ドキュメント)は`docs/dev/`配下に分ける(2026-12-31)。
+
+**`docs/`直下(プロダクト・利用者向け)**
 
 - **product-requirements.md** - プロダクト要求定義書
   - 目的・動機、やりたいこと一覧、成功の定義、制約(無料・個人利用)
+- **workflow.md** - 運用ワークフロー
+  - 初めて触る人向けに「いつ・誰が・何をするか」をMermaidの図でまとめた操作フロー(`dev/architecture.md`の技術構成図とは別物。こちらは利用者目線の手順書)
+- **glossary.md** - 用語集
+  - NotebookLM / Audio Overview / notebooklm-py など、本プロジェクト特有の用語定義
+
+**`docs/dev/`配下(開発者向け技術ドキュメント)**
+
 - **architecture.md** - 技術仕様書
   - パイプライン構成図、各ステージの技術選定、技術的制約・リスク
-- **workflow.md** - 運用ワークフロー
-  - 初めて触る人向けに「いつ・誰が・何をするか」をMermaidの図でまとめた操作フロー(architecture.mdの技術構成図とは別物。こちらは利用者目線の手順書)
 - **repository-structure.md** - リポジトリ構造定義書
   - フォルダ・ファイル構成、ファイル配置ルール
 - **development-guidelines.md** - 開発ガイドライン
   - コーディング規約(AppleScript/Python混在)、命名規則、Git規約
-- **glossary.md** - 用語集
-  - NotebookLM / Audio Overview / notebooklm-py など、本プロジェクト特有の用語定義
+- **design/** - CLI設計書(CLIごとのAPI仕様書)
+  - CLIごとの概要・引数一覧・依存関係(`design/README.md`に全CLI一覧)。architecture.md/workflow.mdとは別物で、実装レベルの詳細(Issue #13)
+- **sequence/** - シーケンス図
+  - CLIごとの処理フロー(cli→controller→service→repository→外部プロセス)をMermaidで記載(Issue #13)
 
 本プロジェクトはUIを持たないCLI/スクリプトの集合のため、参照元(`~/projects/claude`)の`functional-design.md`(画面遷移図・ワイヤーフレーム用)は作成せず、パイプライン構成図は`architecture.md`に統合しています。
 
@@ -57,7 +66,7 @@
 1. `.steering/[YYYYMMDD]-[作業タイトル]/` を作成
 2. `requirements.md` → `design.md` → `tasklist.md` の順に作成(大きな方針転換を伴う場合は都度確認を挟む)
 3. 変更が`docs/`の恒久的な方針に影響する場合は該当ファイルを更新
-4. `main`から`feature/[YYYYMMDD]-[作業タイトル]`ブランチを作成する(steeringディレクトリ名とブランチ名を一致させ、追跡しやすくする。ブランチ運用の詳細は[development-guidelines.md](./docs/development-guidelines.md)「Git規約」参照。`develop`は廃止し`main`/`feature`の2ブランチ運用とする、2026-12-31)
+4. `main`から`feature/[YYYYMMDD]-[作業タイトル]`ブランチを作成する(steeringディレクトリ名とブランチ名を一致させ、追跡しやすくする。ブランチ運用の詳細は[development-guidelines.md](./docs/dev/development-guidelines.md)「Git規約」参照。`develop`は廃止し`main`/`feature`の2ブランチ運用とする、2026-12-31)
 5. `tasklist.md` に基づいて実装・検証を進める(コミットは小さく区切り、1コミット=1変更の粒度を保つ)
 6. 実装完了後、`feature/[YYYYMMDD]-[作業タイトル]` → `main`へのPull Requestを作成する
 7. 実装したエージェントとは別のエージェント(fork不可。独立した視点を保つため新規セッションで起動する)で`.claude/skills/pr-review/SKILL.md`(`/pr-review`)を実行し、PRをレビューする
@@ -83,8 +92,8 @@ PRのレビュー観点・手順(8項目チェックリスト、「AIを一次�
 
 ## 注意事項
 
-- `notebooklm-py` は非公式ライブラリであり、Googleの内部APIの仕様変更により予告なく動作しなくなる可能性がある。この依存は`docs/architecture.md`の既知リスクとして明記し続けること。
+- `notebooklm-py` は非公式ライブラリであり、Googleの内部APIの仕様変更により予告なく動作しなくなる可能性がある。この依存は`docs/dev/architecture.md`の既知リスクとして明記し続けること。
 - 本ツールは個人利用(非営利・非商用)限定。README.md記載のライセンス方針を変更しないこと。
-- **外部API・サービスの料金/レート制限の把握**: 新しい外部API・CLI・ライブラリ(課金が発生しうるもの、クォータ/レート制限があるもの)を導入・変更する際は、事前にそのレート制限・クォータ・料金ルールを調べ、**無料枠の範囲内で完結できることを確認してから**採用する(`docs/product-requirements.md`の「無料で完結すること」という制約を満たすため)。調べた制限値・料金体系は`docs/architecture.md`の「技術的制約・既知のリスク」に記録し、実装側(タイムアウト・リトライ上限・`--max-budget-usd`のような予算上限フラグ等)にも反映する。
+- **外部API・サービスの料金/レート制限の把握**: 新しい外部API・CLI・ライブラリ(課金が発生しうるもの、クォータ/レート制限があるもの)を導入・変更する際は、事前にそのレート制限・クォータ・料金ルールを調べ、**無料枠の範囲内で完結できることを確認してから**採用する(`docs/product-requirements.md`の「無料で完結すること」という制約を満たすため)。調べた制限値・料金体系は`docs/dev/architecture.md`の「技術的制約・既知のリスク」に記録し、実装側(タイムアウト・リトライ上限・`--max-budget-usd`のような予算上限フラグ等)にも反映する。
 - `.steering/`のディレクトリ名は日付と作業タイトルで明確に識別できるようにする。
 - 永続的ドキュメント(`docs/`)と作業単位のドキュメント(`.steering/`)を混同しない。

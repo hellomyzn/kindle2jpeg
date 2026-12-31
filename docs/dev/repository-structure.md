@@ -5,10 +5,10 @@
 ```
 kindle2jpeg/
 ├── CLAUDE.md                  # プロジェクトメモリ(本ルール、リポジトリ共有)
-├── CLAUDE.local.md            # 個人の作業スタイル設定(Git管理対象外。docs/development-guidelines.md「AIエージェント運用」参照)
+├── CLAUDE.local.md            # 個人の作業スタイル設定(Git管理対象外。docs/dev/development-guidelines.md「AIエージェント運用」参照)
 ├── CLAUDE.local.md.example    # 上記のテンプレート(コミット対象。.env/.env.exampleと同じ構成)
 ├── .claude/
-│   ├── settings.json          # Claude Codeのhooks設定(品質ゲート。docs/development-guidelines.md「品質ゲート」参照)
+│   ├── settings.json          # Claude Codeのhooks設定(品質ゲート。docs/dev/development-guidelines.md「品質ゲート」参照)
 │   ├── hooks/
 │   │   ├── post-edit-format.sh    # PostToolUse: 編集・作成された.pyをruff formatで自動整形
 │   │   └── pre-commit-gate.sh     # PreToolUse: git commit実行前に.githooks/pre-commitと同じゲートを通す
@@ -27,12 +27,28 @@ kindle2jpeg/
 ├── pyproject.toml             # pytest設定([tool.pytest.ini_options])・カバレッジ設定([tool.coverage.*]、fail_under=80)・lint/format設定([tool.ruff])
 ├── .gitignore
 ├── docs/                      # 永続的ドキュメント
-│   ├── product-requirements.md
-│   ├── architecture.md
-│   ├── workflow.md
-│   ├── repository-structure.md
-│   ├── development-guidelines.md
-│   └── glossary.md
+│   ├── product-requirements.md    # プロダクト要求(何を作るか)
+│   ├── workflow.md                # 利用者目線の運用ワークフロー
+│   ├── glossary.md                # 用語集
+│   └── dev/                       # 開発者向け技術ドキュメント(どう作るか、2026-12-31にdocs/直下から分離)
+│       ├── architecture.md
+│       ├── repository-structure.md
+│       ├── development-guidelines.md
+│       ├── design/                # CLIごとのAPI仕様書(Issue #13)
+│       │   ├── README.md               # 全CLI(エンドポイント)一覧
+│       │   ├── template.md
+│       │   ├── build_pdfs.md
+│       │   ├── status.md
+│       │   ├── select_book.md
+│       │   ├── notebook_ingest.md
+│       │   └── footprints_organize.md
+│       └── sequence/              # CLIごとのMermaidシーケンス図(Issue #13)
+│           ├── template.md
+│           ├── build_pdfs.md
+│           ├── status.md
+│           ├── select_book.md
+│           ├── notebook_ingest.md     # 単体フロー + make notebook全体の合成フロー
+│           └── footprints_organize.md # --ensure-task有無で2パターン
 ├── .steering/                 # 作業単位のドキュメント(過去の作業ディレクトリを参照用に保持)
 │   └── [YYYYMMDD]-[作業タイトル]/
 │       ├── requirements.md
@@ -126,13 +142,13 @@ src/python/data/kindle-screenshots/
 
 本の作業状態は、本のフォルダごと`00_screenshot` → `01_pdf` → `02_done`と移動することで表現する(各ステージ内は本ごとのサブフォルダを保持し、複数の本のファイルがフラットに混在することはない)。
 
-パイプライン全体のフロー図・各フェーズの仕様は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)、クリーンアーキテクチャ移行の経緯・設計判断は[.steering/20261231-pipeline-layered-refactor/design.md](../.steering/20261231-pipeline-layered-refactor/design.md)を参照。
+パイプライン全体のフロー図・各フェーズの仕様は[.steering/20261220-pipeline-design/design.md](../../.steering/20261220-pipeline-design/design.md)、クリーンアーキテクチャ移行の経緯・設計判断は[.steering/20261231-pipeline-layered-refactor/design.md](../../.steering/20261231-pipeline-layered-refactor/design.md)を参照。
 
 ## ファイル配置ルール
 
-- 永続的ドキュメントは`docs/`直下にフラットに配置する(サブフォルダは作らない)。
+- プロダクト・利用者向けドキュメント(`product-requirements.md`・`workflow.md`・`glossary.md`)は`docs/`直下にフラットに配置する。開発者向けの技術ドキュメント(`architecture.md`・`repository-structure.md`・`development-guidelines.md`・`design/`・`sequence/`)は`docs/dev/`配下にまとめる(2026-12-31、「何を作るか」と「どう作るか」を分離するため)。むやみにサブフォルダを増やさず、この2分類を維持する。
 - 作業単位のドキュメントは`.steering/[YYYYMMDD]-[作業タイトル]/`配下に配置する。
-- プロンプトファイル(要約・Audio Overview用)はコードから分離し、`src/python/data/prompts/`(デフォルト)または`src/python/data/kindle-screenshots/01_pdf/<本名>/`配下(本別・章別の上書き)に置く。解決順序(`repositories/prompt_repository.py`)は[.steering/20261220-pipeline-design/design.md](../.steering/20261220-pipeline-design/design.md)参照。
+- プロンプトファイル(要約・Audio Overview用)はコードから分離し、`src/python/data/prompts/`(デフォルト)または`src/python/data/kindle-screenshots/01_pdf/<本名>/`配下(本別・章別の上書き)に置く。解決順序(`repositories/prompt_repository.py`)は[.steering/20261220-pipeline-design/design.md](../../.steering/20261220-pipeline-design/design.md)参照。
 - Kindleのスクリーンショット本体・生成PDF・音声ファイル・ログなどの実体データは`src/python/data/`配下に置き、Git管理対象外とする(`.gitignore`で除外)。
 - 設定値はリポジトリ直下の`.env`(Git管理対象外)に置く。コミット対象のテンプレートは`.env.example`。Pythonパイプライン・AppleScriptで別々の`.env`は持たない(単一ファイルを共用する)。
 - コンテナ実行環境の定義(`Dockerfile`等)は`infra/`配下に置く。`docker-compose.yml`はリポジトリ直下に置く(Docker Composeの慣例に合わせる)。

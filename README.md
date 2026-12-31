@@ -7,7 +7,7 @@
 
 Kindle本を読んで、スクリーンショット撮影 → 章ごとのPDF化 → NotebookLMへの取り込み → 要約・Audio Overview生成、までを自動化する個人用パイプラインです。
 
-詳細なフロー図は [docs/workflow.md](docs/workflow.md)、技術構成は [docs/architecture.md](docs/architecture.md) を参照してください。
+詳細なフロー図は [docs/workflow.md](docs/workflow.md)、技術構成は [docs/dev/architecture.md](docs/dev/architecture.md) を参照してください。
 
 ---
 
