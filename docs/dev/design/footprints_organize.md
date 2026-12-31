@@ -24,6 +24,18 @@
 - 外部プロセス: `claude`(Claude Code CLI、ヘッドレス実行)。呼び出し時は`--allowedTools`/`--disallowedTools`(`CLAUDE_ALLOWED_TOOLS`/`CLAUDE_DISALLOWED_TOOLS`、`.env`)でTask/Agent(サブエージェント起動)を禁止し、`--max-budget-usd`で支出上限を設ける。
 - 関連する`.env`変数: `FOOTPRINTS_ROOT`・`CLAUDE_DEFAULT_BUDGET`・`CLAUDE_ALLOWED_TOOLS`・`CLAUDE_DISALLOWED_TOOLS`
 
+## データフロー
+
+本プロジェクトの設計書共通の観点([README.mdの対応表](./README.md#各設計書のデータフロー節について)参照)。`--ensure-task`の有無で呼び分かれる2系統を併記する。
+
+| ステップ | ファイルパス:関数名 | 内容 |
+|---|---|---|
+| 1. ルーティング | `cli/footprints_organize_cli.py` | `--book`/`--budget`/`--log-file`/`--ensure-task`を受け取り`FootprintsOrganizeController().handle(...)`へ渡す |
+| 2. バリデーション | `controllers/footprints_organize_controller.py:FootprintsOrganizeController.handle()` | `--ensure-task`の有無で`service.ensure_task()`/`service.organize()`のどちらを呼ぶか分岐する以外は、argparseの形式チェックのみ |
+| 3. ビジネスロジック | `services/footprints_organize_service.py:FootprintsOrganizeService.ensure_task()`(先行作成)/`organize()`(要約整理・`02_done/`移動判定) | `claude -p`呼び出しによるタグ付け・リネーム・タスク文書更新を含む |
+| 4. データ書き込み | `repositories/footprints_repository.py`(要約生MDの検出・タスク下書き作成・タスク文書更新)、`repositories/done_repository.py`(`02_done/`への移動) | footprintsヴォルト・リポジトリ本体へのファイルシステム書き込み(DBなし) |
+| 5. レスポンス組み立て | `controllers/footprints_organize_controller.py:FootprintsOrganizeController._render()` | `OrganizeResult`の内容からログ出力・終了コードを決定 |
+
 ## シーケンス図
 
 [sequence/footprints_organize.md](../sequence/footprints_organize.md)

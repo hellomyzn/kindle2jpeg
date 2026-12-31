@@ -24,6 +24,18 @@
 - 関連する`.env`変数: `AUDIO_TIMEOUT_SECONDS`(デフォルト1200秒)・`SOURCE_ADD_TIMEOUT_SECONDS`(180秒)・`AUDIO_POLL_INTERVAL_SECONDS`(15秒)・`FOOTPRINTS_ROOT`(コンテナ内では書き込みマウント経由で間接的に参照)
 - **並行処理**: 要約生成(メインスレッド、章ごとに逐次)とAudio Overview生成(専用ワーカースレッド、`queue.Queue`経由で1件ずつ)を分離している(1ノートブックにつき同時に1件までしかAudio生成できない制約への対応。[development-guidelines.md](../development-guidelines.md)「並列化の方針」参照)。
 
+## データフロー
+
+本プロジェクトの設計書共通の観点([README.mdの対応表](./README.md#各設計書のデータフロー節について)参照)。章ごとに繰り返される部分を1サイクル分として示す。
+
+| ステップ | ファイルパス:関数名 | 内容 |
+|---|---|---|
+| 1. ルーティング | `cli/notebook_ingest_cli.py` | `ingest --book <本名> --log-file <パス>`を受け取り`NotebookIngestController().handle(book, log_file)`へ渡す |
+| 2. バリデーション | `services/notebook_ingest_service.py:NotebookIngestService.ingest()`冒頭 | `PdfRepository.target_chapters(book)`で対象章の有無を確認(無ければ早期return) |
+| 3. ビジネスロジック | `services/notebook_ingest_service.py:NotebookIngestService.ingest()` | ノートブック確保・章ごとの要約生成(メインスレッド)・Audio Overview生成(ワーカースレッド、`queue.Queue`経由)のパイプライン制御。クォータ/レート制限検知時は`threading.Event`で打ち切る |
+| 4. データ書き込み | `repositories/footprints_repository.py`(要約生MD書き込み)、`repositories/cache_repository.py`(`.notebook_id`/`.author`/`.sources/*.id`キャッシュ書き込み、メインスレッドのみ)、`repositories/notebooklm_cli_repository.py`(NotebookLMへのソース投入・要約/Audio生成要求) | ファイルシステム書き込みに加え、NotebookLM(外部クラウドサービス)への送信を伴う(DBなし) |
+| 5. レスポンス組み立て | `controllers/notebook_ingest_controller.py:NotebookIngestController._render()` | `GenerationResult`(completed/failed/quota_exceeded)から終了コード(0/1/2)とログ出力内容を決定 |
+
 ## シーケンス図
 
 [sequence/notebook_ingest.md](../sequence/notebook_ingest.md)(単体の章処理フローに加え、`make notebook`全体の合成呼び出し図も末尾に掲載)

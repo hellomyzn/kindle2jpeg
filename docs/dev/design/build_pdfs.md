@@ -20,6 +20,18 @@
 - 外部プロセス呼び出しなし(`img2pdf`/`pypdf`はPythonライブラリとして直接呼ぶ)。`.env`変数の直接参照もなし。
 - `make template`が未実行(`00_pending/`が無い)状態で実行するとエラーになり、先に`make template`を実行するよう案内される。
 
+## データフロー
+
+本プロジェクトの設計書共通の観点([README.mdの対応表](./README.md#各設計書のデータフロー節について)参照)。
+
+| ステップ | ファイルパス:関数名 | 内容 |
+|---|---|---|
+| 1. ルーティング | `cli/build_pdfs_cli.py:main()` | `-b/--book`を受け取り`BuildPdfsController().handle(book=args.book)`へそのまま渡す |
+| 2. バリデーション | `services/pdf_build_service.py:PdfBuildService.build()`冒頭 | 本の存在(`screenshot_repo.book_exists()`)・テンプレート未作成(`has_pending()`)・承認済み画像の有無をガード節で順に確認し、不足があれば即座に該当statusで返す |
+| 3. ビジネスロジック | `services/pdf_build_service.py:PdfBuildService.build()` | 章ごとにPDF化し、画像枚数とPDFページ数が一致するか検証(`page_count == len(images)`) |
+| 4. データ書き込み | `repositories/pdf_repository.py:PdfRepository.write_chapter_pdf()`(`img2pdf`)、`repositories/screenshot_repository.py:ScreenshotRepository.delete_originals_and_approved()` | 章PDFをファイルシステムに書き込み、検証成功後に元画像を削除(DBなし) |
+| 5. レスポンス組み立て | `controllers/build_pdfs_controller.py:BuildPdfsController._render()` | `PdfBuildResult.status`ごとに標準出力/stderrの表示内容と終了コードを決定 |
+
 ## シーケンス図
 
 [sequence/build_pdfs.md](../sequence/build_pdfs.md)

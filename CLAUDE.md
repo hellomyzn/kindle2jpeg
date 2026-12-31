@@ -5,6 +5,22 @@
 本プロジェクトは、Kindle本のスクリーンショット取得から、章ごとのPDF化、NotebookLM(Gemini Notebook)への取り込み、要約・Audio Overview生成、任意フォルダへの保存までを自動化する**個人用パイプラインツール**です。
 開発を進めるうえで遵守すべき標準ルールをここに定義します。
 
+- **技術スタック**: AppleScript(スクリーンショット取得・`src/scpt/`) + Python 3.9/3.12(クリーンアーキテクチャ構成・`src/python/`) + Docker(NotebookLM/Claude CLI実行環境)。DBは使わずファイルシステム(`00_screenshot/`〜`02_done/`・footprintsヴォルト)が永続化先。詳細は[architecture.md](./docs/dev/architecture.md)参照。
+
+### よく使う開発コマンド
+
+| コマンド | 内容 |
+|---|---|
+| `make template book="<本名>"` | 章分けテンプレート作成 |
+| `make pdf book="<本名>"` | 承認済み画像から章PDFを作成 |
+| `make notebook book="<本名>"` | NotebookLMへの投入〜要約・Audio生成〜footprints整理までの一連処理 |
+| `make status` | 各ステージ・footprints連携の進捗表示 |
+| `make test` | pytest実行(カバレッジ80%未満で失敗) |
+| `make lint` / `make format` / `make format-check` | ruffによるlint/整形/整形チェック |
+| `make check` | lint+format-check+testをまとめて実行 |
+
+CLIごとの引数・依存関係は[docs/dev/design/](./docs/dev/design/README.md)、テスト方針・Git規約等は[development-guidelines.md](./docs/dev/development-guidelines.md)を参照。
+
 ## プロジェクト構造
 
 ### ドキュメントの分類
@@ -88,7 +104,7 @@
 
 AIは指示された範囲内では正確に処理を実行する一方、指示されていない別モジュールへの波及までは自動でカバーしきれない(対象モジュール単体のテストが通過していても、呼び出し元のシグネチャ変更で統合時に壊れうる)。AIが変更したコード(自分自身の変更・subagentへの委譲結果の両方を含む)は鵜呑みにせず、必ず差分を確認し、影響範囲や変更の妥当性をレビューする。
 
-PRのレビュー観点・手順(8項目チェックリスト、「AIを一次フィルタとして使う分業体制」の考え方等)は`.claude/skills/pr-review/SKILL.md`に集約した(重複管理を避けるため、ここには転記しない)。レビューで見つかった不整合への対応として下したルール変更は、本ファイル・`docs/`・`pr-review` Skillのうち適切な場所に反映し、再発防止を定着させる。
+PRのレビュー観点・手順(10項目チェックリスト、「AIを一次フィルタとして使う分業体制」の考え方等)は`.claude/skills/pr-review/SKILL.md`に集約した(重複管理を避けるため、ここには転記しない)。レビューで見つかった不整合への対応として下したルール変更は、本ファイル・`docs/`・`pr-review` Skillのうち適切な場所に反映し、再発防止を定着させる。
 
 ## 注意事項
 
@@ -97,3 +113,4 @@ PRのレビュー観点・手順(8項目チェックリスト、「AIを一次�
 - **外部API・サービスの料金/レート制限の把握**: 新しい外部API・CLI・ライブラリ(課金が発生しうるもの、クォータ/レート制限があるもの)を導入・変更する際は、事前にそのレート制限・クォータ・料金ルールを調べ、**無料枠の範囲内で完結できることを確認してから**採用する(`docs/product-requirements.md`の「無料で完結すること」という制約を満たすため)。調べた制限値・料金体系は`docs/dev/architecture.md`の「技術的制約・既知のリスク」に記録し、実装側(タイムアウト・リトライ上限・`--max-budget-usd`のような予算上限フラグ等)にも反映する。
 - `.steering/`のディレクトリ名は日付と作業タイトルで明確に識別できるようにする。
 - 永続的ドキュメント(`docs/`)と作業単位のドキュメント(`.steering/`)を混同しない。
+- 既存CLIの引数・標準出力フォーマット・終了コードを変更する場合は、`Makefile`・他のCLI(`select_book_cli`の出力を`$$()`で受け取る等)・READMEのオプション表など呼び出し元への影響を確認してから変更する(`docs/dev/design/`配下の該当する設計書も合わせて更新する)。
