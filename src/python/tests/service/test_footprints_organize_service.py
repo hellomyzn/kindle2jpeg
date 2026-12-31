@@ -89,6 +89,93 @@ def test_all_chapters_fully_done_moves_to_done() -> None:
     done_repo.move_to_done.assert_called_once()
 
 
+def test_summary_only_chapter_is_organized_and_linked_without_waiting_for_audio() -> None:
+    """Issue #11: ch01は要約・Audioともに完了、ch02は要約のみ完了(Audioはまだ)という
+    ケースで、ch02の要約もorganize-bookの実行対象になり、「要約を読む」チェックリストへの
+    リンク反映(update_chaptersへのsummary_paths)にch02も含まれることを固定化する。
+    (02_done/への移動がブロックされることは既存のtest_summary_only_done_chapter_blocks_
+    move_to_doneが別途保証する。)
+    """
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01", "ch02"])
+    pdf_repo.has_audio.side_effect = lambda book, c: c == "ch01"
+
+    footprints_repo = MagicMock()
+    footprints_repo.summary_exists.return_value = True
+    # ch02の生MDはまだ未整理(organize-bookの対象になるはず)。
+    footprints_repo.raw_summary_path.side_effect = lambda book, c: MagicMock(
+        exists=MagicMock(return_value=(c == "ch02"))
+    )
+    footprints_repo.find_organized_path.return_value = FAKE_ORGANIZED_PATH
+    footprints_repo.find_task_path.return_value = FOOTPRINTS_ROOT / "obsidian" / "070.inbox" / "075.tasks" / "t.md"
+    update_chapters_mock = MagicMock(return_value=False)
+    footprints_repo.read_task_document.return_value = MagicMock(update_chapters=update_chapters_mock)
+
+    claude_repo = MagicMock()
+    claude_repo.run_organize_books_workflow.return_value = (True, [])
+
+    done_repo = MagicMock()
+    service = make_service(pdf_repo, footprints_repo, done_repo=done_repo, claude_repo=claude_repo)
+
+    result = service.organize("本", 2.0)
+
+    # ch02の生MDが未整理として検知され、organize-bookワークフローが実行される
+    # (Audio未完了を理由にスキップされない)。
+    claude_repo.run_organize_books_workflow.assert_called_once()
+    # 「要約を読む」チェックリストへのリンク反映は、ch01・ch02の両方を対象に行われる
+    # (Audio完了を待たない)。
+    done_chapters_arg, all_chapters_arg, summary_paths_arg = update_chapters_mock.call_args[0]
+    assert set(summary_paths_arg.keys()) == {"ch01", "ch02"}
+    # 一方、一括チェック判定に使われるdone_chapters(=fully_done)はch01のみ。
+    assert done_chapters_arg == ["ch01"]
+
+    assert result.status == "pending_remaining"
+    assert result.remaining_chapters == ["ch02"]
+    done_repo.move_to_done.assert_not_called()
+
+
+def test_organize_book_json_result_is_used_instead_of_title_search() -> None:
+    """organize_book.pyの構造化JSON結果が得られれば、titleの表記揺れでfind_organized_path()が
+    失敗するようなケースでも最終パスを特定できることを固定化する(Issue #11フォローアップ:
+    organize-booksワークフロー自身がtitleを打ち直して表記を変えてしまうことがあるため、
+    検索に頼らず構造化結果を直接使う)。
+    """
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01"])
+    pdf_repo.has_audio.return_value = True
+
+    footprints_repo = MagicMock()
+    footprints_repo.summary_exists.return_value = True
+    footprints_repo.raw_summary_path.return_value.exists.return_value = True
+    footprints_repo.raw_summary_path.return_value.name = "本_ch01_raw.md"
+    # titleの表記揺れによりfind_organized_pathは失敗する想定(Noneを返す)。
+    footprints_repo.find_organized_path.return_value = None
+    footprints_repo.find_task_path.return_value = FOOTPRINTS_ROOT / "obsidian" / "070.inbox" / "075.tasks" / "t.md"
+    footprints_repo.read_task_document.return_value = MagicMock(update_chapters=MagicMock(return_value=False))
+
+    claude_repo = MagicMock()
+    claude_repo.run_organize_books_workflow.return_value = (True, [
+        {
+            "status": "success",
+            "original_path": "本_ch01_raw.md",
+            "new_path": "obsidian/020.reference/books/2026/12/x.md",
+            "title": "本 (表記が少し違う)",
+            "chapter": "ch01",
+        },
+    ])
+
+    done_repo = MagicMock()
+    done_repo.move_to_done.return_value = Path("/fake/done/本")
+    service = make_service(pdf_repo, footprints_repo, done_repo=done_repo, claude_repo=claude_repo)
+
+    result = service.organize("本", 2.0)
+
+    assert result.status == "moved_to_done"
+    footprints_repo.find_organized_path.assert_not_called()
+
+
 def test_summary_missing_for_a_chapter_also_blocks_move_to_done() -> None:
     """要約・Audioどちらが欠けていても同様にブロックされることの確認(対称性)。"""
     pdf_repo = MagicMock()

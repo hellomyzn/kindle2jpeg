@@ -43,7 +43,7 @@ from pathlib import Path
 from common.config import AUDIO_POLL_INTERVAL_SECONDS, AUDIO_TIMEOUT_SECONDS, SOURCE_ADD_TIMEOUT_SECONDS
 from models.audio_job import AudioJob
 from models.chapter import Chapter, is_excluded_chapter
-from models.exceptions import QuotaExceeded
+from models.exceptions import NotebookNotFound, QuotaExceeded
 from models.generation_result import ChapterOutcome, ChapterStatus, GenerationResult
 from repositories.cache_repository import CacheRepository
 from repositories.footprints_repository import FootprintsRepository
@@ -91,24 +91,29 @@ class NotebookIngestService:
         total = len(chapters)
         results: dict[str, ChapterOutcome] = {}
         results_lock = threading.Lock()
-        stop_event = threading.Event()
+        # 要約(メインスレッド)とAudio(ワーカースレッド)のクォータ/レート制限は独立している
+        # ことを実機ログで確認済み(Audio生成がrate_limitedになった直後でも要約のaskは
+        # 問題なく成功する)。単一のイベントで共有すると、Audio側だけが制限に達した場合でも
+        # 要約生成の残り章まで無関係に打ち切られてしまうため、イベントを分離する(Issue #10)。
+        summary_stop_event = threading.Event()
+        audio_stop_event = threading.Event()
         quota_holder: list[str] = []
         audio_queue: queue.Queue[AudioJob | None] = queue.Queue()
 
         worker = threading.Thread(
             target=self._audio_worker,
-            args=(book, audio_queue, results, results_lock, stop_event, quota_holder),
+            args=(book, audio_queue, results, results_lock, audio_stop_event, quota_holder),
         )
         worker.start()
 
         try:
             for index, chapter in enumerate(chapters, 1):
-                if stop_event.is_set():
+                if summary_stop_event.is_set():
                     break
                 try:
                     self._process_chapter_summary(book, chapter, index, total, results, results_lock, audio_queue)
                 except QuotaExceeded as e:
-                    stop_event.set()
+                    summary_stop_event.set()
                     with results_lock:
                         if not quota_holder:
                             quota_holder.append(str(e))
@@ -121,7 +126,7 @@ class NotebookIngestService:
             audio_queue.put(None)
             worker.join()
 
-        if stop_event.is_set():
+        if summary_stop_event.is_set() or audio_stop_event.is_set():
             self._logger.info(
                 "NOTE: しばらく待ってから再度 make notebook を実行すると、"
                 "完了済みの分はスキップして再開します。"
@@ -141,8 +146,19 @@ class NotebookIngestService:
     def _ensure_book_notebook(self, book: str) -> str:
         notebook_id = self._cache_repo.read_notebook_id(book)
         if notebook_id is not None:
-            self._notebooklm_repo.use_notebook(notebook_id)
-            return notebook_id
+            try:
+                self._notebooklm_repo.use_notebook(notebook_id)
+                return notebook_id
+            except NotebookNotFound as e:
+                # キャッシュ済みのノートブックが外部要因(削除等)で消失した準正常ケース。
+                # クラッシュさせず、キャッシュを破棄して新規ノートブックを作り直す
+                # (紐づくソースキャッシュも無効になっているため合わせて破棄する)。
+                self._logger.info(
+                    f"NOTE: キャッシュ済みのノートブック({notebook_id})がNotebookLM側に"
+                    f"見つかりませんでした(削除された可能性があります): {e}"
+                )
+                self._logger.info("NOTE: ノートブック・ソースのキャッシュを破棄して新規作成します。")
+                self._cache_repo.clear_notebook_and_sources(book)
 
         notebook_id = self._notebooklm_repo.create_notebook(book)
         self._cache_repo.write_notebook_id(book, notebook_id)
@@ -280,7 +296,7 @@ class NotebookIngestService:
         audio_queue: queue.Queue[AudioJob | None],
         results: dict[str, ChapterOutcome],
         results_lock: threading.Lock,
-        stop_event: threading.Event,
+        audio_stop_event: threading.Event,
         quota_holder: list[str],
     ) -> None:
         """キューからAudio生成ジョブを1件ずつ取り出して処理する(1ノートブックにつき同時に
@@ -290,7 +306,7 @@ class NotebookIngestService:
             job = audio_queue.get()
             if job is None:
                 return
-            if stop_event.is_set():
+            if audio_stop_event.is_set():
                 # クォータ超過が既に検知されている場合、残りのジョブは生成を試みずに読み捨てる
                 # (次回実行時にhas_audio()がFalseのまま残るので、再開時に自動的に対象になる)。
                 continue
@@ -300,7 +316,7 @@ class NotebookIngestService:
             try:
                 self._generate_and_download_audio(book, name, progress, job.source_id, job.prompt_path)
             except QuotaExceeded as e:
-                stop_event.set()
+                audio_stop_event.set()
                 with results_lock:
                     if not quota_holder:
                         quota_holder.append(str(e))

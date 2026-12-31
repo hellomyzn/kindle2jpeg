@@ -33,3 +33,42 @@ def test_write_summary_markdown_accepts_normal_chapter(tmp_path) -> None:
     out_path = repo.write_summary_markdown("本", "ch01", "著者", "本文")
 
     assert out_path.exists()
+
+
+def test_find_organized_path_tolerates_whitespace_difference_in_title(tmp_path) -> None:
+    """organize-bookワークフロー(このリポジトリ外のfootprintsヴォルト側の定義)が、整理時に
+    titleへ空白を挿入してしまうことがある(実機で確認)。この程度の揺れでは一致判定が
+    壊れないことを固定化する。
+    """
+    repo = FootprintsRepository(books_dir=tmp_path)
+    organized_dir = tmp_path / "2026" / "12"
+    organized_dir.mkdir(parents=True)
+    organized_file = organized_dir / "20261230_some-slug-ch01.md"
+    organized_file.write_text(
+        "---\n"
+        "title: 現役CTOが教えるAI仕様駆動開発 AIエージェント開発の新常識\n"
+        "chapter: ch01\n"
+        "---\n\n本文\n",
+        encoding="utf-8",
+    )
+
+    path = repo.find_organized_path("現役CTOが教えるAI仕様駆動開発AIエージェント開発の新常識", "ch01")
+
+    assert path == organized_file
+
+
+def test_find_task_path_tolerates_whitespace_difference_in_heading(tmp_path) -> None:
+    """organize-taskワークフロー(同じくこのリポジトリ外のfootprintsヴォルト側の定義)が
+    見出しの空白の入れ方を変えてしまっても、既存タスクを見つけられることを固定化する
+    (見つけられないと、既存タスクがあるのに無いと誤判定してorganize-taskを再実行し、
+    不要なclaude -p呼び出しが発生してしまう)。
+    """
+    tasks_dir = tmp_path / "2026" / "12"
+    tasks_dir.mkdir(parents=True)
+    task_file = tasks_dir / "task.md"
+    task_file.write_text("# 「現役CTOが教えるAI仕様駆動開発 AIエージェント開発の新常識」を読む\n", encoding="utf-8")
+
+    repo = FootprintsRepository(tasks_dir=tmp_path)
+    path = repo.find_task_path("現役CTOが教えるAI仕様駆動開発AIエージェント開発の新常識")
+
+    assert path == task_file

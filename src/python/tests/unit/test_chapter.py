@@ -6,6 +6,7 @@ ch00/ch99(前付け・索引奥付)を要約・Audio化の対象から除外す�
 """
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path
 
 from models.chapter import is_excluded_chapter, parse_chapter_name
@@ -35,3 +36,19 @@ def test_parse_chapter_name_strips_book_prefix() -> None:
 def test_parse_chapter_name_falls_back_to_stem_when_prefix_missing() -> None:
     # bookプレフィックスと一致しない場合はstemをそのまま返す(想定外の命名への保険)。
     assert parse_chapter_name(Path("ch01.pdf"), "book") == "ch01"
+
+
+def test_parse_chapter_name_strips_prefix_despite_nfc_nfd_mismatch() -> None:
+    # macOS(APFS)はファイル名をNFDで保存するが、Dockerコンテナ内で書き込まれたファイル名は
+    # NFCのままになりうる(Issue #9)。book引数がNFD、ファイル名(stem)がNFCのように正規化
+    # 形式が食い違っていても、プレフィックスが正しく剥がれてch00として除外対象になることを
+    # 固定化する。
+    book_nfc = "現役CTOが教える本"
+    book_nfd = unicodedata.normalize("NFD", book_nfc)
+    assert book_nfc != book_nfd  # 濁点付き文字が含まれ、正規化形式が実際に異なること自体を確認
+
+    pdf_path = Path(f"{book_nfc}_ch00.pdf")  # コンテナ内で書き込まれた実ファイル名(NFC)を模す
+
+    name = parse_chapter_name(pdf_path, book_nfd)  # bookは別経路由来のNFD表記
+    assert name == "ch00"
+    assert is_excluded_chapter(name) is True

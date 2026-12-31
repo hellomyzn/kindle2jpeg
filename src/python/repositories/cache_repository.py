@@ -7,6 +7,7 @@ NotebookLM上のプロジェクト乱立を防ぐ(経緯: .steering/20261230-not
 """
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 from common.config import PDF_ROOT
@@ -19,8 +20,11 @@ class CacheRepository:
     def author_path(self, book: str) -> Path:
         return PDF_ROOT / book / ".author"
 
+    def sources_dir(self, book: str) -> Path:
+        return PDF_ROOT / book / ".sources"
+
     def source_id_path(self, book: str, chapter: str) -> Path:
-        return PDF_ROOT / book / ".sources" / f"{chapter}.id"
+        return self.sources_dir(book) / f"{chapter}.id"
 
     def read_notebook_id(self, book: str) -> str | None:
         path = self.notebook_id_path(book)
@@ -44,3 +48,11 @@ class CacheRepository:
         path = self.source_id_path(book, chapter)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(source_id + "\n", encoding="utf-8")
+
+    def clear_notebook_and_sources(self, book: str) -> None:
+        """キャッシュ済みのnotebook_idがNotebookLM側で見つからなかった(NotebookNotFound)場合に、
+        そのノートブックに紐づくキャッシュ(.notebook_id・.sources/*.id)を破棄する。
+        .authorは本自体に関する既知の事実(ノートブックに依存しない)のため残す。
+        """
+        self.notebook_id_path(book).unlink(missing_ok=True)
+        shutil.rmtree(self.sources_dir(book), ignore_errors=True)

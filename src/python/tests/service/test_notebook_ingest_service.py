@@ -13,7 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from models.chapter import Chapter
-from models.exceptions import QuotaExceeded
+from models.exceptions import NotebookNotFound, QuotaExceeded
 from models.generation_result import ChapterStatus
 from repositories.notebooklm_cli_repository import NotebooklmCliRepository
 from services.notebook_ingest_service import NotebookIngestService
@@ -189,6 +189,70 @@ def test_ingest_quota_exceeded_during_audio_worker_stops_remaining_audio_jobs() 
     assert result.status == "quota_exceeded"
     # ch02のAudioジョブはキューに残ったまま、生成を試みられずに読み捨てられる。
     notebooklm_repo.download_audio.assert_not_called()
+
+
+def test_ingest_quota_exceeded_during_audio_worker_does_not_stop_remaining_summaries() -> None:
+    """Issue #10: Audio側だけがクォータ制限に達しても、要約生成(メインスレッド)は
+    残りの章を最後まで試みることを固定化する(実機ログでAudioのrate_limited後もaskは
+    成功していたことから、両者のクォータは独立していると判断)。
+    """
+    pdf_repo = MagicMock()
+    pdf_repo.book_dir.return_value.is_dir.return_value = True
+    pdf_repo.target_chapters.return_value = chapters(["ch01", "ch02", "ch03"])
+    pdf_repo.has_audio.return_value = False
+    pdf_repo.ch00_path.return_value = None
+    pdf_repo.audio_path.side_effect = lambda book, c: Path(f"/fake/{c}_audio.m4a")
+
+    cache_repo = MagicMock()
+    cache_repo.read_notebook_id.return_value = "nb-1"
+    cache_repo.read_source_id.side_effect = lambda book, c: None
+    cache_repo.read_author.return_value = "著者"
+
+    notebooklm_repo = MagicMock()
+    notebooklm_repo.add_source.side_effect = lambda path, timeout: f"src-{path.stem}"
+    notebooklm_repo.ask.return_value = "要約本文"
+    notebooklm_repo.start_generate_audio.return_value = "task-id"
+    # ch01のAudio生成だけがrate_limitedになる(以降のジョブはaudio_stop_event検知で
+    # そもそもpoll_artifactまで到達せず読み捨てられるため、1回しか呼ばれない)。
+    notebooklm_repo.poll_artifact.return_value = {"status": "rate_limited"}
+
+    prompt_repo = MagicMock()
+    prompt_repo.resolve.return_value = Path(__file__)
+
+    footprints_repo = MagicMock()
+    footprints_repo.summary_exists.return_value = False
+
+    service = make_service(
+        pdf_repo=pdf_repo, cache_repo=cache_repo, notebooklm_repo=notebooklm_repo,
+        prompt_repo=prompt_repo, footprints_repo=footprints_repo,
+    )
+    result = service.ingest("book")
+
+    assert result.status == "quota_exceeded"
+    # Audioがch01でrate_limitedになっても、ch02・ch03の要約生成(ask)は試みられる。
+    assert notebooklm_repo.ask.call_count == 3
+    notebooklm_repo.download_audio.assert_not_called()
+
+
+def test_ensure_book_notebook_recreates_when_cached_notebook_not_found() -> None:
+    """キャッシュ済みのノートブックが外部要因(削除等)で消失している準正常ケース。
+    クラッシュさせず、キャッシュを破棄して新規ノートブックを作り直すことを固定化する。
+    """
+    cache_repo = MagicMock()
+    cache_repo.read_notebook_id.return_value = "stale-nb"
+
+    notebooklm_repo = MagicMock()
+    notebooklm_repo.use_notebook.side_effect = NotebookNotFound("Notebook not found: stale-nb")
+    notebooklm_repo.create_notebook.return_value = "new-nb"
+
+    service = make_service(cache_repo=cache_repo, notebooklm_repo=notebooklm_repo)
+
+    notebook_id = service._ensure_book_notebook("book")
+
+    assert notebook_id == "new-nb"
+    cache_repo.clear_notebook_and_sources.assert_called_once_with("book")
+    notebooklm_repo.create_notebook.assert_called_once_with("book")
+    cache_repo.write_notebook_id.assert_called_once_with("book", "new-nb")
 
 
 def test_notebooklm_cli_repository_download_audio_uses_artifact_flag() -> None:

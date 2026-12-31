@@ -1,0 +1,24 @@
+# tasklist.md
+
+- [x] GitHub Issue #9 / #10 / #11 を作成
+- [x] requirements.md / design.md 作成
+- [x] Issue #9: `models/chapter.py`の`parse_chapter_name`をNFC正規化し、ユニットテスト追加
+- [x] Issue #10: `services/notebook_ingest_service.py`のstop_eventを`summary_stop_event`/`audio_stop_event`に分離し、テスト追加
+- [x] Issue #11: `services/footprints_organize_service.py`の`organize()`を`summary_ready`/`fully_done`に分離し、テスト追加
+- [x] `controllers/footprints_organize_controller.py`のメッセージ文言修正
+- [x] `pytest`全体実行、既存テスト非回帰確認(37 passed)
+- [x] blockers.md / decisions.md に根本原因・対応方針を記録
+- [x] 今回の本(現役CTOが教える...)の壊れたキャッシュ・footprints要約MDをユーザー確認の上で修復
+- [x] 実機確認(Docker + 実NotebookLMアカウントでの`make notebook`再実行)をユーザーが実施 → ノートブック消失の新規問題を発見
+- [x] `NotebookNotFound`例外を新設し、`_ensure_book_notebook()`で準正常ケースとして自動復旧(キャッシュ破棄→新規ノートブック作成)
+- [x] `pytest`再実行、全42件パス確認
+- [x] 実機確認(Audio途中でクォータ制限→要約は全15章完走→organize-book成功)で新規発見: `find_organized_path`がtitleの空白差("開発 AI"のスペース挿入)で全章マッチ失敗
+- [x] `footprints_repository.py`の`find_organized_path()`をtitleの空白差に寛容化(`_normalize_whitespace`)、テスト追加
+- [x] 実機検証のため`footprints_organize_cli`を手動再実行→`find_task_path()`も同じ脆弱性で既存タスクを誤判定し、organize-taskのclaude -pが余分に1回実行されたことを確認(実害なし、既存タスクが更新される形で収束)
+- [x] `find_task_path()`にも`_normalize_whitespace`を適用、テスト追加、`pytest`44件パス確認
+- [x] ユーザー指摘を受け、対症療法(空白除去)から根本対応(構造化JSON返却)へ切り替え
+  - [x] footprintsヴォルト`organize_book.py`: 移動後frontmatterを読み直しJSON(status/original_path/new_path/title/chapter/short_title)を標準出力に返すよう変更、動作確認(手動subprocess実行)
+  - [x] footprintsヴォルト`organize-books.md`: 「JSONは転記するだけ、打ち直さない」指示+理由を明記。完了報告に最終JSON集約の要件を追加
+  - [x] `claude_cli_repository.py`: `_run_claude()`切り出し、`run_organize_books_workflow()`新設(結果JSON抽出、失敗時は空リスト)、テスト追加
+  - [x] `footprints_organize_service.py`: 構造化結果を優先し、`find_organized_path()`(title検索)はフォールバックに格下げ、テスト追加
+  - [x] `pytest`48件パス確認

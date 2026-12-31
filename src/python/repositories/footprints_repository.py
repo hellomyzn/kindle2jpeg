@@ -9,12 +9,22 @@ books_dir/tasks_dirはコンテナ内(notebook_ingest、書き込みマウント
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 from pathlib import Path
 
 from common.config import FOOTPRINTS_BOOKS_MOUNT, INBOX_BOOK_TEMPLATE, TASKS_DIR
 from models.chapter import is_excluded_chapter
 from models.task_document import TaskDocument
+
+
+def _normalize_whitespace(text: str | None) -> str | None:
+    # organize-book/organize-taskワークフロー(claude -p、`000.config/prompts/...`、
+    # このリポジトリ外のfootprintsヴォルト側の定義)が、タグ付け・リネーム・整形時に
+    # タイトルや見出しの空白の入れ方を変えてしまうことがある(実機で確認: titleへの
+    # 半角スペース挿入)。この程度の空白の揺れで一致判定が壊れないよう、比較前に
+    # 全ての空白を除去する。
+    return re.sub(r"\s+", "", text) if text is not None else None
 
 
 class FootprintsRepository:
@@ -51,7 +61,7 @@ class FootprintsRepository:
             if path.parent == self._books_dir:
                 continue  # 直下はまだ未整理の生MD
             title, ch = self.read_frontmatter_title_chapter(path)
-            if title == book and ch == chapter:
+            if _normalize_whitespace(title) == _normalize_whitespace(book) and ch == chapter:
                 return path
         return None
 
@@ -82,13 +92,13 @@ class FootprintsRepository:
     def find_task_path(self, book: str) -> Path | None:
         if not self._tasks_dir.is_dir():
             return None
-        target_heading = f"# 「{book}」を読む"
+        target_heading = _normalize_whitespace(f"# 「{book}」を読む")
         for path in self._tasks_dir.rglob("*.md"):
             try:
                 text = path.read_text(encoding="utf-8", errors="ignore")
             except OSError:
                 continue
-            if target_heading in text:
+            if target_heading in _normalize_whitespace(text):
                 return path
         return None
 

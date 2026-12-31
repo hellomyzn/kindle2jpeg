@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """notebooklm_runner(1冊分)完了後にfootprintsヴォルトへ反映するサービス(was pipeline/footprints_organize.py)。
 
-1. 本の全章について、要約・Audio Overviewが両方そろっているか確認する
-   (そろっていなければ何もせず終了し、再度 make notebook での続行を促す)。
+1. 本の各章について、要約が完了しているか確認する(1件も無ければ何もせず終了し、
+   再度 make notebook での続行を促す)。要約の整理・TODO反映はAudio Overviewの完了を
+   待たずに行う(要約が先に終わりAudioが後から追いつく運用の方が通常であり、Audio未完了
+   を理由に整理そのものを止める必要はないため。Issue #11)。
 2. footprintsの020.reference/books/直下に残っている、この本の未整理な生MDを対象に、
    claude -p でorganize-bookワークフローをヘッドレス実行し、タグ付け・リネーム・
    YYYY/MM/への移動を行わせる。
 3. 「本を読む」タスクが**まだ無ければ**、inbox-book.mdテンプレートで下書きを作成し、
    claude -p でorganize-taskワークフローをヘッドレス実行して整理させる
    (既にタスクがあれば、重複作成を避けるためこのステップをスキップする)。
-4. 全章完了・タスク作成(または既存)確認後、本のフォルダを 01_pdf/<book>/ から
-   02_done/<book>/ へ移動する。
+4. 本のフォルダを 01_pdf/<book>/ から 02_done/<book>/ へ移動するのは、全章の要約・
+   Audio Overviewが両方そろって初めて行う(要約だけ終わった章が1つでもあれば移動しない。
+   この制約はfootprints_organize_service自身がファイルシステムを実地検査して担保する)。
 
 organize-task は対象ディレクトリ直下の未整理ファイルを全件処理する仕様のため、
 本サービスの呼び出しとは無関係な未整理タスクが他にあれば、それも一緒に整理される
@@ -94,19 +97,22 @@ class FootprintsOrganizeService:
         if not chapters:
             return OrganizeResult(book=book, status="no_target_chapters")
 
-        done_chapters = [
-            c for c in chapters
-            if self._footprints_repo.summary_exists(book, c) and self._pdf_repo.has_audio(book, c)
-        ]
-        if not done_chapters:
+        # 要約の整理・TODO反映はAudioの完了を待たない(Audioは02_done/移動のゲートとしてのみ
+        # 使う。下のfully_done参照)。
+        summary_ready = [c for c in chapters if self._footprints_repo.summary_exists(book, c)]
+        if not summary_ready:
             return OrganizeResult(book=book, status="no_done_chapters")
 
         has_unorganized = any(
-            self._footprints_repo.raw_summary_path(book, c).exists() for c in done_chapters
+            self._footprints_repo.raw_summary_path(book, c).exists() for c in summary_ready
         )
+        # organize_book.pyが返す構造化JSON(original_pathのファイル名→new_path)。
+        # LLMがtitleを打ち直すことで表記が揺れても(実機で確認: 半角スペース挿入)
+        # 影響を受けないよう、可能な場合はこちらを優先してsummary_pathsを組み立てる。
+        organized_by_original_name: dict[str, Path] = {}
         if has_unorganized:
             self._logger.info("=== organize-book ===")
-            ok = self._claude_repo.run_workflow(
+            ok, organize_results = self._claude_repo.run_organize_books_workflow(
                 "以下のワークフローに従って、020.reference/booksディレクトリの未整理ファイルを整理してください。",
                 ORGANIZE_BOOKS_WORKFLOW,
                 budget,
@@ -114,26 +120,36 @@ class FootprintsOrganizeService:
             if not ok:
                 self._logger.warning("ERROR: organize-bookの実行に失敗しました。処理を中断します。")
                 return OrganizeResult(book=book, status="organize_book_failed")
+            for r in organize_results:
+                if r.get("status") == "success" and r.get("original_path") and r.get("new_path"):
+                    organized_by_original_name[Path(r["original_path"]).name] = FOOTPRINTS_ROOT / r["new_path"]
         else:
             self._logger.info("=== organize-book === 整理対象の生MDがありません(スキップ)")
 
-        # 完了済みの章だけを対象にする(未完了の章はまだorganize-book後の最終パスを
-        # 特定できないため)。本1冊をクォータ制限をまたいで複数回に分けて処理する運用の
-        # ため、タスクは全章完了を待たず、完了済みの章だけで都度作成・更新する。
+        # 要約が完了している章(summary_ready)だけを対象にする(未完了の章はまだ
+        # organize-book後の最終パスを特定できないため)。本1冊をクォータ制限をまたいで
+        # 複数回に分けて処理する運用のため、タスクは全章完了を待たず、要約が完了した章だけで
+        # 都度作成・更新する。
         summary_paths: dict[str, Path] = {}
-        for c in done_chapters:
-            path = self._footprints_repo.find_organized_path(book, c)
+        for c in summary_ready:
+            original_name = self._footprints_repo.raw_summary_path(book, c).name
+            path = organized_by_original_name.get(original_name) or self._footprints_repo.find_organized_path(book, c)
             if path is None:
                 self._logger.warning(f"ERROR: organize-book後も{c}の最終パスが特定できません。処理を中断します。")
                 return OrganizeResult(book=book, status="organized_path_missing")
             summary_paths[c] = path
+
+        # 「要約する」「Audio化」の一括チェック・02_done/への移動は、要約+Audioの両方が
+        # そろった章(fully_done)だけを基準にする(Audio未完了の章が1つでもあれば
+        # 02_done/へは移動しない。test_summary_only_done_chapter_blocks_move_to_doneで固定化)。
+        fully_done = [c for c in summary_ready if self._pdf_repo.has_audio(book, c)]
 
         existing_task_path = self._footprints_repo.find_task_path(book)
         if existing_task_path is not None:
             # 通常は`--ensure-task`で先に作成済み。プレースホルダのリンク化・
             # 「要約する」「Audio化」のチェックなど、不足分だけを更新する。
             document = self._footprints_repo.read_task_document(existing_task_path)
-            changed = document.update_chapters(done_chapters, chapters, summary_paths)
+            changed = document.update_chapters(fully_done, chapters, summary_paths)
             if changed:
                 self._footprints_repo.write_task_document(existing_task_path, document)
                 self._logger.info(
@@ -159,8 +175,8 @@ class FootprintsOrganizeService:
                 self._logger.warning("ERROR: organize-taskの実行に失敗しました。本のフォルダ移動はスキップします。")
                 return OrganizeResult(book=book, status="task_creation_failed")
 
-        if len(done_chapters) < len(chapters):
-            remaining = [c for c in chapters if c not in done_chapters]
+        if len(fully_done) < len(chapters):
+            remaining = [c for c in chapters if c not in fully_done]
             return OrganizeResult(book=book, status="pending_remaining", remaining_chapters=remaining)
 
         self._logger.info("=== 02_done/への移動 ===")

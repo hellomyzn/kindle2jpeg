@@ -13,12 +13,18 @@ import subprocess
 import time
 from pathlib import Path
 
-from models.exceptions import QuotaExceeded
+from models.exceptions import NotebookNotFound, QuotaExceeded
 
 QUOTA_ERROR_PATTERNS = re.compile(
     r"quota|rate.?limit|429|resource.?exhausted|too many requests|limit exceeded",
     re.IGNORECASE,
 )
+
+# キャッシュ済みの.notebook_idが指すノートブックが、NotebookLM側で既に存在しない場合の文言
+# (実機で確認: 削除/消失など外部要因で起きうる準正常ケース。Googleアカウント複数ログイン時の
+# ルーティングミスマッチを示唆する注意書きが付くこともあるが、本リポジトリ側では原因の切り分けは
+# 行わず、「見つからなかった」事実のみを扱う)。
+NOTEBOOK_NOT_FOUND_PATTERN = re.compile(r"notebook not found", re.IGNORECASE)
 
 
 class NotebooklmCliRepository:
@@ -38,6 +44,8 @@ class NotebooklmCliRepository:
             combined = f"{result.stdout}\n{result.stderr}"
             if QUOTA_ERROR_PATTERNS.search(combined):
                 raise QuotaExceeded(combined.strip()[:500])
+            if NOTEBOOK_NOT_FOUND_PATTERN.search(combined):
+                raise NotebookNotFound(combined.strip()[:500])
             raise subprocess.CalledProcessError(result.returncode, cmd, result.stdout, result.stderr)
         return result
 

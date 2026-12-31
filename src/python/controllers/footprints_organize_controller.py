@@ -30,7 +30,7 @@ class FootprintsOrganizeController:
         elif result.status == "task_already_exists":
             logger.info(f"NOTE: 「{result.book}」を読むタスクは既に存在します(作成をスキップ)")
         elif result.status == "no_done_chapters":
-            logger.info("NOTE: 要約・Audioがそろっている章がまだありません。make notebookを実行してください。")
+            logger.info("NOTE: 要約が完了している章がまだありません。make notebookを実行してください。")
         elif result.status == "pending_remaining":
             logger.info(f"NOTE: まだ要約・Audioがそろっていない章があります({result.remaining_chapters})。")
             logger.info("再度 make notebook を実行して続行してください(02_done/への移動は全章完了後)。")
