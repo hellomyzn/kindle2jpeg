@@ -18,7 +18,7 @@
 
 - `cli/template_cli.py` → `controllers/template_controller.py`(`TemplateController.handle`) → `services/chapter_template_service.py`(`ChapterTemplateService.create_template`) → `repositories/screenshot_repository.py`(`ScreenshotRepository`: `book_exists`・`has_pending`・`ensure_template_dirs`・`pending_dir`・`approved_dir`)
 - 外部プロセス呼び出しなし。`.env`変数の直接参照もなし。
-- 章の境界検出はAI/自動検出を行わない(精度の問題で廃止済み。[development-guidelines.md](../development-guidelines.md)参照)。常に人間が`00_pending/`配下へ手動で画像を仕分ける前提。
+- 章の境界検出はAI/自動検出を行わない(精度の問題で廃止済み。[development-guidelines.md](../dev/development-guidelines.md)参照)。常に人間が`00_pending/`配下へ手動で画像を仕分ける前提。
 
 ## データフロー
 

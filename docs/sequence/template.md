@@ -2,7 +2,7 @@
 
 [← CLI一覧](../design/README.md) | [設計書](../design/template.md)
 
-> このファイルの位置づけ: [architecture.md](../architecture.md)のパイプライン全体のステージ構成図、[workflow.md](../../workflow.md)の利用者目線の操作フローとは別物で、`cli`→`controller`→`service`→`repository`の実装レベルの呼び出し順を示す技術ドキュメント。
+> このファイルの位置づけ: [architecture.md](../dev/architecture.md)のパイプライン全体のステージ構成図、[workflow.md](../workflow.md)の利用者目線の操作フローとは別物で、`cli`→`controller`→`service`→`repository`の実装レベルの呼び出し順を示す技術ドキュメント。
 
 ```mermaid
 sequenceDiagram

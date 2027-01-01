@@ -1,6 +1,6 @@
 # CLI設計書 一覧
 
-本ディレクトリは、`src/python/cli/`配下の各CLI(エンドポイント)のAPI仕様書(引数・依存関係)を記載する。利用者目線の操作手順は[../workflow.md](../../workflow.md)、パイプライン全体のステージ構成は[../architecture.md](../architecture.md)を参照。各CLIの詳細な呼び出し順(シーケンス図)は[../sequence/](../sequence/)配下。
+本ディレクトリは、`src/python/cli/`配下の各CLI(エンドポイント)のAPI仕様書(引数・依存関係)を記載する。利用者目線の操作手順は[../workflow.md](../workflow.md)、パイプライン全体のステージ構成は[../dev/architecture.md](../dev/architecture.md)を参照。各CLIの詳細な呼び出し順(シーケンス図)は[../sequence/](../sequence/)配下。
 
 | Makefileコマンド | CLI | 設計書 | シーケンス図 | 概要 |
 |---|---|---|---|---|
@@ -27,4 +27,4 @@
 
 ## `make notebook`の合成呼び出しについて
 
-`make notebook`は単一のCLI呼び出しではなく、上記のうち`select_book`(book未指定時のみ)・`footprints_organize`(`--ensure-task`付きで先行実行)・`notebook_ingest`・`footprints_organize`(再度、最終整理)を`Makefile`の`notebook`ターゲットが順に呼び出す合成フローになっている。全体の流れは[notebook_ingest.md](./notebook_ingest.md)の末尾、利用者目線の操作手順は[../workflow.md](../../workflow.md)「フェーズ2」を参照。
+`make notebook`は単一のCLI呼び出しではなく、上記のうち`select_book`(book未指定時のみ)・`footprints_organize`(`--ensure-task`付きで先行実行)・`notebook_ingest`・`footprints_organize`(再度、最終整理)を`Makefile`の`notebook`ターゲットが順に呼び出す合成フローになっている。全体の流れは[notebook_ingest.md](./notebook_ingest.md)の末尾、利用者目線の操作手順は[../workflow.md](../workflow.md)「フェーズ2」を参照。

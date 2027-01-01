@@ -22,7 +22,7 @@
 - サービス層が呼ぶrepository: `repositories/pdf_repository.py`(章一覧・Audio有無)、`repositories/cache_repository.py`(`.notebook_id`/`.author`/`.sources/*.id`キャッシュ)、`repositories/footprints_repository.py`(要約の生MD書き込み。デフォルトはコンテナ内書き込みマウントパス`FOOTPRINTS_BOOKS_MOUNT`)、`repositories/notebooklm_cli_repository.py`(`NotebooklmCliPort`経由、`notebooklm` CLIのsubprocessラッパー)、`repositories/prompt_repository.py`(要約・Audio用プロンプト解決)
 - 外部プロセス: `notebooklm` CLI(非公式ライブラリ`notebooklm-py`)
 - 関連する`.env`変数: `AUDIO_TIMEOUT_SECONDS`(デフォルト1200秒)・`SOURCE_ADD_TIMEOUT_SECONDS`(180秒)・`AUDIO_POLL_INTERVAL_SECONDS`(15秒)・`FOOTPRINTS_ROOT`(コンテナ内では書き込みマウント経由で間接的に参照)
-- **並行処理**: 要約生成(メインスレッド、章ごとに逐次)とAudio Overview生成(専用ワーカースレッド、`queue.Queue`経由で1件ずつ)を分離している(1ノートブックにつき同時に1件までしかAudio生成できない制約への対応。[development-guidelines.md](../development-guidelines.md)「並列化の方針」参照)。
+- **並行処理**: 要約生成(メインスレッド、章ごとに逐次)とAudio Overview生成(専用ワーカースレッド、`queue.Queue`経由で1件ずつ)を分離している(1ノートブックにつき同時に1件までしかAudio生成できない制約への対応。[development-guidelines.md](../dev/development-guidelines.md)「並列化の方針」参照)。
 
 ## データフロー
 
