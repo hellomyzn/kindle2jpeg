@@ -14,7 +14,7 @@ kindle2jpeg/
 │   │   └── pre-commit-gate.sh     # PreToolUse: git commit実行前に.githooks/pre-commitと同じゲートを通す
 │   └── skills/                # プロジェクト固有のSkills(カスタムスラッシュコマンド)
 │       ├── write-tests/SKILL.md       # 本プロジェクトのテスト方針に沿ったテスト生成Skill
-│       ├── pr-review/SKILL.md         # PRレビュー(独立エージェント実行前提、8項目チェックリスト)
+│       ├── pr-review/SKILL.md         # PRレビュー(独立エージェント実行前提、10項目チェックリスト)
 │       ├── tech-debt-review/SKILL.md  # 設計レビュー・リファクタリング候補・テスト戦略・技術的負債の棚卸し
 │       ├── dependency-audit/SKILL.md  # 依存ライブラリのバージョン・CVE点検
 │       ├── docs-consistency-check/SKILL.md  # docs/全体の内部整合性チェック(Issue #13)
