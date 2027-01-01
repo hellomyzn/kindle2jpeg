@@ -19,7 +19,7 @@
 | `make lint` / `make format` / `make format-check` | ruffによるlint/整形/整形チェック |
 | `make check` | lint+format-check+testをまとめて実行 |
 
-CLIごとの引数・依存関係は[docs/dev/design/](./docs/dev/design/README.md)、テスト方針・Git規約等は[development-guidelines.md](./docs/dev/development-guidelines.md)を参照。
+CLIごとの引数・依存関係は[docs/design/](./docs/design/README.md)、テスト方針・Git規約等は[development-guidelines.md](./docs/dev/development-guidelines.md)を参照。
 
 ## プロジェクト構造
 
@@ -28,9 +28,9 @@ CLIごとの引数・依存関係は[docs/dev/design/](./docs/dev/design/README.
 #### 1. 永続的ドキュメント（`docs/`）
 
 パイプライン全体の「**何を作るか**」「**どう作るか**」を定義する恒久的なドキュメント。
-基本方針が変わらない限り更新しません。「何を作るか・どう使うか」(プロダクト・利用者向け)は`docs/`直下、「どう作るか」(開発者向け技術ドキュメント)は`docs/dev/`配下に分ける(2026-12-31)。
+基本方針が変わらない限り更新しません。「何を作るか・どう使うか」(プロダクト・利用者向け)とCLIごとの設計書・シーケンス図は`docs/`直下、アーキテクチャ・リポジトリ構成・規約等の開発者向け文書は`docs/dev/`配下に分ける(2026-12-31、2027-01-01にdesign/sequenceをdocs/dev/配下からdocs/直下へ移動)。
 
-**`docs/`直下(プロダクト・利用者向け)**
+**`docs/`直下(プロダクト・利用者向け + CLI設計書)**
 
 - **product-requirements.md** - プロダクト要求定義書
   - 目的・動機、やりたいこと一覧、成功の定義、制約(無料・個人利用)
@@ -38,6 +38,10 @@ CLIごとの引数・依存関係は[docs/dev/design/](./docs/dev/design/README.
   - 初めて触る人向けに「いつ・誰が・何をするか」をMermaidの図でまとめた操作フロー(`dev/architecture.md`の技術構成図とは別物。こちらは利用者目線の手順書)
 - **glossary.md** - 用語集
   - NotebookLM / Audio Overview / notebooklm-py など、本プロジェクト特有の用語定義
+- **design/** - CLI設計書(CLIごとのAPI仕様書)
+  - CLIごとの概要・引数一覧・依存関係(`design/README.md`に全CLI一覧)。architecture.md/workflow.mdとは別物で、実装レベルの詳細(Issue #13)
+- **sequence/** - シーケンス図
+  - CLIごとの処理フロー(cli→controller→service→repository→外部プロセス)をMermaidで記載(Issue #13)
 
 **`docs/dev/`配下(開発者向け技術ドキュメント)**
 
@@ -47,10 +51,6 @@ CLIごとの引数・依存関係は[docs/dev/design/](./docs/dev/design/README.
   - フォルダ・ファイル構成、ファイル配置ルール
 - **development-guidelines.md** - 開発ガイドライン
   - コーディング規約(AppleScript/Python混在)、命名規則、Git規約
-- **design/** - CLI設計書(CLIごとのAPI仕様書)
-  - CLIごとの概要・引数一覧・依存関係(`design/README.md`に全CLI一覧)。architecture.md/workflow.mdとは別物で、実装レベルの詳細(Issue #13)
-- **sequence/** - シーケンス図
-  - CLIごとの処理フロー(cli→controller→service→repository→外部プロセス)をMermaidで記載(Issue #13)
 
 本プロジェクトはUIを持たないCLI/スクリプトの集合のため、参照元(`~/projects/claude`)の`functional-design.md`(画面遷移図・ワイヤーフレーム用)は作成せず、パイプライン構成図は`architecture.md`に統合しています。
 
@@ -115,4 +115,4 @@ PRのレビュー観点・手順(10項目チェックリスト、「AIを一次�
 - **外部API・サービスの料金/レート制限の把握**: 新しい外部API・CLI・ライブラリ(課金が発生しうるもの、クォータ/レート制限があるもの)を導入・変更する際は、事前にそのレート制限・クォータ・料金ルールを調べ、**無料枠の範囲内で完結できることを確認してから**採用する(`docs/product-requirements.md`の「無料で完結すること」という制約を満たすため)。調べた制限値・料金体系は`docs/dev/architecture.md`の「技術的制約・既知のリスク」に記録し、実装側(タイムアウト・リトライ上限・`--max-budget-usd`のような予算上限フラグ等)にも反映する。
 - `.steering/`のディレクトリ名は日付と作業タイトルで明確に識別できるようにする。
 - 永続的ドキュメント(`docs/`)と作業単位のドキュメント(`.steering/`)を混同しない。
-- 既存CLIの引数・標準出力フォーマット・終了コードを変更する場合は、`Makefile`・他のCLI(`select_book_cli`の出力を`$$()`で受け取る等)・READMEのオプション表など呼び出し元への影響を確認してから変更する(`docs/dev/design/`配下の該当する設計書も合わせて更新する)。
+- 既存CLIの引数・標準出力フォーマット・終了コードを変更する場合は、`Makefile`・他のCLI(`select_book_cli`の出力を`$$()`で受け取る等)・READMEのオプション表など呼び出し元への影響を確認してから変更する(`docs/design/`配下の該当する設計書も合わせて更新する)。

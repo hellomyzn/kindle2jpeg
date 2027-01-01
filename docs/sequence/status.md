@@ -2,7 +2,7 @@
 
 [← CLI一覧](../design/README.md) | [設計書](../design/status.md)
 
-> このファイルの位置づけ: [architecture.md](../architecture.md)・[workflow.md](../../workflow.md)とは別物で、実装レベルの呼び出し順を示す技術ドキュメント。
+> このファイルの位置づけ: [architecture.md](../dev/architecture.md)・[workflow.md](../workflow.md)とは別物で、実装レベルの呼び出し順を示す技術ドキュメント。
 
 ```mermaid
 sequenceDiagram

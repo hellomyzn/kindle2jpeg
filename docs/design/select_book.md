@@ -16,7 +16,7 @@
 
 - `cli/select_book_cli.py` → `controllers/select_book_controller.py`(`SelectBookController.get_books`) → `services/book_selection_service.py`(`BookSelectionService.list_books`) → `repositories/pdf_repository.py`(`PdfRepository.list_books`)
 - 外部プロセス呼び出しなし。`.env`変数の直接参照もなし。
-- curses描画中は標準出力(fd 1)を`/dev/tty`に一時的に差し替え、選択確定後に元のパイプへ戻してから本の名前だけを書く(curses UIループ・fd差し替えはOS/ターミナル固有の関心事のため、あえてcontroller/serviceへ分離せず`cli/`層に残している。[development-guidelines.md](../development-guidelines.md)参照)。
+- curses描画中は標準出力(fd 1)を`/dev/tty`に一時的に差し替え、選択確定後に元のパイプへ戻してから本の名前だけを書く(curses UIループ・fd差し替えはOS/ターミナル固有の関心事のため、あえてcontroller/serviceへ分離せず`cli/`層に残している。[development-guidelines.md](../dev/development-guidelines.md)参照)。
 
 ## データフロー
 

@@ -1,6 +1,6 @@
 # リポジトリ構造定義書
 
-## 現状の構成(2026-12-31時点)
+## 現状の構成(2027-01-01時点)
 
 ```
 kindle2jpeg/
@@ -18,7 +18,7 @@ kindle2jpeg/
 │       ├── tech-debt-review/SKILL.md  # 設計レビュー・リファクタリング候補・テスト戦略・技術的負債の棚卸し
 │       ├── dependency-audit/SKILL.md  # 依存ライブラリのバージョン・CVE点検
 │       ├── docs-consistency-check/SKILL.md  # docs/全体の内部整合性チェック(Issue #13)
-│       └── design-impl-check/SKILL.md       # docs/dev/design・sequenceと実装の整合性チェック(Issue #13)
+│       └── design-impl-check/SKILL.md       # docs/design・sequenceと実装の整合性チェック(Issue #13)
 ├── .githooks/
 │   └── pre-commit             # Gitネイティブのpre-commitフック(誰がコミットしても効く層。core.hooksPathの設定は手動)
 ├── README.md                  # kindle2jpeg.scptの使い方・ライセンス
@@ -32,25 +32,25 @@ kindle2jpeg/
 │   ├── product-requirements.md    # プロダクト要求(何を作るか)
 │   ├── workflow.md                # 利用者目線の運用ワークフロー
 │   ├── glossary.md                # 用語集
+│   ├── design/                    # CLIごとのAPI仕様書(Issue #13。2027-01-01にdocs/dev/配下からdocs/直下へ移動)
+│   │   ├── README.md               # 全CLI(エンドポイント)一覧
+│   │   ├── template.md
+│   │   ├── build_pdfs.md
+│   │   ├── status.md
+│   │   ├── select_book.md
+│   │   ├── notebook_ingest.md
+│   │   └── footprints_organize.md
+│   ├── sequence/                  # CLIごとのMermaidシーケンス図(Issue #13。2027-01-01にdocs/dev/配下からdocs/直下へ移動)
+│   │   ├── template.md
+│   │   ├── build_pdfs.md
+│   │   ├── status.md
+│   │   ├── select_book.md
+│   │   ├── notebook_ingest.md     # 単体フロー + make notebook全体の合成フロー
+│   │   └── footprints_organize.md # --ensure-task有無で2パターン
 │   └── dev/                       # 開発者向け技術ドキュメント(どう作るか、2026-12-31にdocs/直下から分離)
 │       ├── architecture.md
 │       ├── repository-structure.md
-│       ├── development-guidelines.md
-│       ├── design/                # CLIごとのAPI仕様書(Issue #13)
-│       │   ├── README.md               # 全CLI(エンドポイント)一覧
-│       │   ├── template.md
-│       │   ├── build_pdfs.md
-│       │   ├── status.md
-│       │   ├── select_book.md
-│       │   ├── notebook_ingest.md
-│       │   └── footprints_organize.md
-│       └── sequence/              # CLIごとのMermaidシーケンス図(Issue #13)
-│           ├── template.md
-│           ├── build_pdfs.md
-│           ├── status.md
-│           ├── select_book.md
-│           ├── notebook_ingest.md     # 単体フロー + make notebook全体の合成フロー
-│           └── footprints_organize.md # --ensure-task有無で2パターン
+│       └── development-guidelines.md
 ├── .steering/                 # 作業単位のドキュメント(過去の作業ディレクトリを参照用に保持)
 │   └── [YYYYMMDD]-[作業タイトル]/
 │       ├── requirements.md
@@ -148,7 +148,7 @@ src/python/data/kindle-screenshots/
 
 ## ファイル配置ルール
 
-- プロダクト・利用者向けドキュメント(`product-requirements.md`・`workflow.md`・`glossary.md`)は`docs/`直下にフラットに配置する。開発者向けの技術ドキュメント(`architecture.md`・`repository-structure.md`・`development-guidelines.md`・`design/`・`sequence/`)は`docs/dev/`配下にまとめる(2026-12-31、「何を作るか」と「どう作るか」を分離するため)。むやみにサブフォルダを増やさず、この2分類を維持する。
+- プロダクト・利用者向けドキュメント(`product-requirements.md`・`workflow.md`・`glossary.md`)とCLIごとの設計書・シーケンス図(`design/`・`sequence/`)は`docs/`直下に配置する。開発者向けの技術ドキュメント(`architecture.md`・`repository-structure.md`・`development-guidelines.md`)は`docs/dev/`配下にまとめる(2026-12-31、「何を作るか」と「どう作るか」を分離するため。2027-01-01に`design/`・`sequence/`を`docs/dev/`配下から`docs/`直下へ移動)。むやみにサブフォルダを増やさず、この2分類を維持する。
 - 作業単位のドキュメントは`.steering/[YYYYMMDD]-[作業タイトル]/`配下に配置する。
 - プロンプトファイル(要約・Audio Overview用)はコードから分離し、`src/python/data/prompts/`(デフォルト)または`src/python/data/kindle-screenshots/01_pdf/<本名>/`配下(本別・章別の上書き)に置く。解決順序(`repositories/prompt_repository.py`)は[.steering/20261220-pipeline-design/design.md](../../.steering/20261220-pipeline-design/design.md)参照。
 - Kindleのスクリーンショット本体・生成PDF・音声ファイル・ログなどの実体データは`src/python/data/`配下に置き、Git管理対象外とする(`.gitignore`で除外)。

@@ -2,7 +2,7 @@
 
 [← CLI一覧](../design/README.md) | [設計書](../design/notebook_ingest.md)
 
-> このファイルの位置づけ: [architecture.md](../architecture.md)のパイプライン全体のステージ構成図、[workflow.md](../../workflow.md)「フェーズ2」の利用者目線の操作フロー(人間/自動の色分けフローチャート)とは別物で、`cli`→`controller`→`service`→`repository`の実装レベルの呼び出し順、特にスレッド構成を示す技術ドキュメント。利用者向けの大まかな流れはworkflow.mdを参照し、ここでは重複して説明しない。
+> このファイルの位置づけ: [architecture.md](../dev/architecture.md)のパイプライン全体のステージ構成図、[workflow.md](../workflow.md)「フェーズ2」の利用者目線の操作フロー(人間/自動の色分けフローチャート)とは別物で、`cli`→`controller`→`service`→`repository`の実装レベルの呼び出し順、特にスレッド構成を示す技術ドキュメント。利用者向けの大まかな流れはworkflow.mdを参照し、ここでは重複して説明しない。
 
 ## 1. 単体のCLI呼び出し(1章の要約生成 + Audio生成キュー投入)
 
@@ -112,4 +112,4 @@ sequenceDiagram
     Makefile-->>User: 完了、またはクォータ超過時は再実行を促すメッセージ
 ```
 
-利用者向けの同等のフローは[workflow.md](../../workflow.md)「フェーズ2」のフローチャートも参照(人間の操作と自動処理の色分け)。
+利用者向けの同等のフローは[workflow.md](../workflow.md)「フェーズ2」のフローチャートも参照(人間の操作と自動処理の色分け)。
