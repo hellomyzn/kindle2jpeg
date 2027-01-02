@@ -54,7 +54,6 @@ Example:
     if windowPositionX is "" then set windowPositionX to "10"
     set windowPositionY to item 3 of envParts
     if windowPositionY is "" then set windowPositionY to "20"
-    set windowPosition to {windowPositionX as integer, windowPositionY as integer}
 
     -- width, height
     set windowSizeWidth to item 4 of envParts
@@ -101,6 +100,14 @@ Example:
     -- ウィンドウ位置・サイズ設定
     -- screenshotRegionは、実際に適用されたウィンドウの位置・サイズから算出する
     -- (macOS側でクランプされる可能性があるため、指定値ではなく実測値を使う)
+    -- windowPositionはメインディスプレイに設定されている方ではなく、常に内蔵ディスプレイ基準にする
+    -- (外部ディスプレイをメインディスプレイに設定していても、いつも使う内蔵ディスプレイ側で撮影するため)
+    set builtinDisplayOrigin to do shell script "osascript -l JavaScript " & quoted form of (scptDirPosix & "/get_builtin_display_origin.js")
+    set AppleScript's text item delimiters to ","
+    set builtinOriginParts to text items of builtinDisplayOrigin
+    set AppleScript's text item delimiters to ""
+    set windowPosition to {(windowPositionX as integer) + (item 1 of builtinOriginParts as integer), (windowPositionY as integer) + (item 2 of builtinOriginParts as integer)}
+
     set screenshotRegion to {0, 0, 0, 0}
     try
         tell application "System Events"
