@@ -54,7 +54,6 @@ Example:
     if windowPositionX is "" then set windowPositionX to "10"
     set windowPositionY to item 3 of envParts
     if windowPositionY is "" then set windowPositionY to "20"
-    set windowPosition to {windowPositionX as integer, windowPositionY as integer}
 
     -- width, height
     set windowSizeWidth to item 4 of envParts
@@ -101,6 +100,26 @@ Example:
     -- ウィンドウ位置・サイズ設定
     -- screenshotRegionは、実際に適用されたウィンドウの位置・サイズから算出する
     -- (macOS側でクランプされる可能性があるため、指定値ではなく実測値を使う)
+    -- windowPositionはメインディスプレイに設定されている方ではなく、常に内蔵ディスプレイ基準にする
+    -- (外部ディスプレイをメインディスプレイに設定していても、いつも使う内蔵ディスプレイ側で撮影するため)
+    -- ディスプレイ構成はページ撮影中に変わらない前提のため、ページ送りループ内では呼ばずここで1回だけ取得する
+    -- get_builtin_display_origin.js自体は内部エラーを"0,0"にフォールバックするが、
+    -- osascriptコマンドの起動自体が失敗するケース(バイナリ不在・JXAポリシー無効化等)もあるため、
+    -- ここでも同様にtry/on errorで捕捉し、失敗時はオフセット無し(従来のメインディスプレイ基準)にフォールバックする
+    set builtinOffsetX to 0
+    set builtinOffsetY to 0
+    try
+        set builtinDisplayOrigin to do shell script "osascript -l JavaScript " & quoted form of (scptDirPosix & "/get_builtin_display_origin.js")
+        set AppleScript's text item delimiters to ","
+        set builtinOriginParts to text items of builtinDisplayOrigin
+        set AppleScript's text item delimiters to ""
+        set builtinOffsetX to item 1 of builtinOriginParts as integer
+        set builtinOffsetY to item 2 of builtinOriginParts as integer
+    on error errMsg
+        display dialog "内蔵ディスプレイの検出に失敗したため、メインディスプレイ基準で撮影します: " & errMsg buttons {"OK"} default button "OK"
+    end try
+    set windowPosition to {(windowPositionX as integer) + builtinOffsetX, (windowPositionY as integer) + builtinOffsetY}
+
     set screenshotRegion to {0, 0, 0, 0}
     try
         tell application "System Events"
